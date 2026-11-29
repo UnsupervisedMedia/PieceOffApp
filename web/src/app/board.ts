@@ -41,7 +41,10 @@
 // - Solve clock ticks locally from `stats` against the server clock offset.
 // - Media: the current queue item's built-in loop as a muted, looping,
 //   inline <video> (poster first and on any failure), kept on the room clock by
-//   MediaSync (seek when more than 300 ms off).
+//   MediaSync (seek when more than 300 ms off). A catalog film streams from the rooms
+//   service instead: film-mode sync (rate trim, seek cooldown, no correction while
+//   buffering), a buffering note, a per-device sound control, a hidden tab pauses it,
+//   and the About panel credits it. None of this blocks dragging.
 import { board_layout, piece_outlines } from '../../wasm/pieceoff_web_wasm.js';
 import { Camera } from '../gl/camera';
 import { defaultMatchMedia, watchDpr, type MatchMedia } from '../gl/dpr';
@@ -54,6 +57,11 @@ import { GestureMachine, type GestureOptions, type Rect } from '../input/gesture
 import { hitTest, type PieceGeom } from '../input/hit';
 import { attachPointerEvents } from '../input/pointer';
 import { builtinAssets, type BuiltinAssets } from '../media/builtin';
+import type { Playable } from '../media/catalog';
+import { catalogFor } from '../media/store';
+import { SoundControl } from '../ui/sound';
+import { creditsPanel } from '../ui/credits';
+import { browserStorage } from './names';
 import { MediaSync } from '../media/sync';
 import type { RoomState } from '../net/roomState';
 import type { FatalReason, SocketState } from '../net/socket';
@@ -103,8 +111,15 @@ export interface BoardDeps {
   socket: BoardSocket;
   /** Fed by the socket (`RoomState.attach`); the board only reads it and drives the local drag. */
   state: RoomState;
-  /** Where the built-in loops are served: `${assetBase}builtin/`. `assets` overrides the lookup. */
-  media: { assetBase: string; assets?: (sha256: string) => BuiltinAssets | null };
+  /** Where the built-in loops are served: `${assetBase}builtin/`. `assets` overrides the lookup;
+   *  `catalog` (the picture catalog) resolves curated films and loops as well. */
+  media: {
+    assetBase: string;
+    assets?: (sha256: string) => BuiltinAssets | null;
+    catalog?: { resolve(sha256: string): Playable | null };
+    /** Where the per-device volume is kept (default: this browser's localStorage). */
+    storage?: Storage | null;
+  };
   /** The camera shared by renderer, overlays and input; one is made if omitted. */
   camera?: Camera;
   /** Watching: no drags, cursors or pings are sent (default: the welcome's). */
@@ -214,13 +229,21 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   turnLeft.hidden = true;
   turnRight.hidden = true;
   const code = state.snapshot()?.invite_code ?? '';
+  const bufferEl = h('span', { class: 'po-board-buffering', role: 'status', 'aria-live': 'polite' }, 'Buffering…');
+  bufferEl.hidden = true;
+  const sound = new SoundControl(video, deps.media.storage === undefined ? browserStorage().local : deps.media.storage);
+  const aboutBtn = button('About', () => toggleAbout(), { class: 'btn po-board-about', 'aria-expanded': 'false' });
+  aboutBtn.hidden = true;
   const hud = h(
     'div',
     { class: 'po-board-hud' },
     h('code', { class: 'po-board-code' }, code),
     clockEl,
     netEl,
+    bufferEl,
     h('span', { class: 'po-board-spacer' }),
+    sound.el,
+    aboutBtn,
     selectBtn,
     turnLeft,
     turnRight,
@@ -362,18 +385,63 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
 
   // ---- media ----
   let mediaSha = '';
-  const sync = new MediaSync(video, { serverNow: () => state.serverNow(), timers });
+  let syncKind: 'loop' | 'film' = 'loop';
+  const makeSync = (kind: 'loop' | 'film') =>
+    new MediaSync(video, {
+      serverNow: () => state.serverNow(),
+      timers,
+      kind,
+      onBuffering: (b) => {
+        bufferEl.hidden = !b;
+      },
+    });
+  let sync = makeSync('loop');
+  let aboutPanel: HTMLElement | null = null;
+  const closeAbout = () => {
+    aboutPanel?.remove();
+    aboutPanel = null;
+    aboutBtn.setAttribute('aria-expanded', 'false');
+  };
+  let current: BuiltinAssets | null = null;
+  const toggleAbout = () => {
+    if (aboutPanel) return closeAbout();
+    if (!current) return;
+    aboutPanel = creditsPanel(current, closeAbout);
+    section.append(aboutPanel);
+    aboutBtn.setAttribute('aria-expanded', 'true');
+  };
+  const lookup = (sha: string): BuiltinAssets | null => {
+    if (deps.media.assets) return deps.media.assets(sha);
+    const p = deps.media.catalog?.resolve(sha);
+    if (p) return { mp4: p.mp4, poster: p.poster, title: p.title, kind: p.kind, credit: p.credit, durationMs: p.durationMs };
+    return builtinAssets(sha, `${deps.media.assetBase}builtin/`);
+  };
   const loadMedia = (s: RoomSnapshot) => {
     const sha = currentSha(s);
     if (sha === mediaSha) return;
     mediaSha = sha;
-    const assets = deps.media.assets ? deps.media.assets(sha) : builtinAssets(sha, `${deps.media.assetBase}builtin/`);
+    closeAbout();
+    const assets = lookup(sha);
+    current = assets;
     if (!assets) {
       video.removeAttribute('src');
       poster.removeAttribute('src');
-      showToast('This picture is not a built-in loop; the web client cannot show it yet.');
+      aboutBtn.hidden = true;
+      sound.setHasSound(false);
+      showToast('This picture is not in the catalog; the web client cannot show it.');
       return;
     }
+    const kind = assets.kind === 'film' ? 'film' : 'loop';
+    if (kind !== syncKind) {
+      sync.dispose();
+      syncKind = kind;
+      sync = makeSync(kind);
+    }
+    bufferEl.hidden = true;
+    sound.setHasSound(kind === 'film');
+    aboutBtn.hidden = false;
+    // A film streams: metadata and the poster first, the rest as it plays.
+    video.preload = kind === 'film' ? 'metadata' : 'auto';
     poster.src = assets.poster;
     video.poster = assets.poster;
     video.src = assets.mp4;
@@ -647,6 +715,18 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   }) as EventListener);
   listen(document, 'visibilitychange', () => {
     if (document.visibilityState === 'hidden') endDragOnLeave();
+    // A hidden tab stops decoding, sound and downloading; shown again it rejoins the room clock.
+    sync.setHidden(document.visibilityState === 'hidden');
+  });
+  // The element's own view of the network: re-evaluate at once instead of at the next tick.
+  for (const type of ['waiting', 'stalled', 'playing', 'canplay', 'seeked']) listen(video, type, () => {
+    if (type === 'playing') sync.recovered();
+    sync.check();
+  });
+  listen(video, 'error', () => {
+    if (!video.getAttribute('src')) return;
+    bufferEl.hidden = true;
+    if (!sync.recover()) showToast('The video could not be played. The picture stays as a still.');
   });
   // A user gesture lets a refused autoplay start.
   listen(glCanvas, 'pointerdown', () => sync.nudge());
@@ -856,7 +936,7 @@ export const mountJoined: BoardModule['mountBoard'] = (root, joined, leave, conf
   const board = mountBoard(root, {
     socket: joined.socket,
     state: joined.room,
-    media: { assetBase: config.assetBase },
+    media: { assetBase: config.assetBase, catalog: catalogFor(config) },
     spectator: joined.welcome.spectator,
   });
   const toolbar = mountToolbar(board, { state: joined.room, socket: joined.socket, site: config.site, leave });

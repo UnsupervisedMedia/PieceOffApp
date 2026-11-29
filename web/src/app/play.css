@@ -791,3 +791,64 @@ body {
 .po-pane > .po-chat > .po-chat-log {
   flex: 1 1 auto;
 }
+
+/* ---- film playback: buffering note, sound, About ---- */
+.po-board-buffering {
+  font-size: 0.8rem;
+  opacity: 0.8;
+  animation: po-pulse 1.4s ease-in-out infinite;
+}
+@keyframes po-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .po-board-buffering {
+    animation: none;
+  }
+}
+.po-sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.po-sound-volume {
+  width: 5rem;
+}
+.po-board-credits {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 3.5rem;
+  z-index: 20;
+  max-width: min(24rem, calc(100% - 1.5rem));
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+.po-board-credits h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+.po-board-credits dl {
+  margin: 0 0 0.75rem;
+}
+.po-credits-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+.po-credits-row dt {
+  min-width: 4.5rem;
+  opacity: 0.7;
+}
+.po-credits-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.po-board-credits a {
+  color: inherit;
+  text-decoration: underline;
+}

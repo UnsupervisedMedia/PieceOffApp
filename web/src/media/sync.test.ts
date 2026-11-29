@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { PlaybackState } from '../protocol';
-import { DRIFT_RESYNC_MS, MediaSync, loopDriftMs, targetPositionMs, type VideoLike } from './sync';
+import { DRIFT_RESYNC_MS, FILM_RESYNC_MS, FILM_SEEK_COOLDOWN_MS, FILM_SOFT_MS, MediaSync, loopDriftMs, targetPositionMs, type VideoLike } from './sync';
 
 const pb = (o: Partial<PlaybackState> = {}): PlaybackState => ({
   playing: true, position_ms: 0, rate: 1, loop_start_ms: 0, loop_end_ms: 0, changed_at_ms: 1000, ...o,
@@ -112,5 +112,143 @@ describe('media sync', () => {
     expect(pending.size).toBe(1); // re-armed
     s.dispose();
     expect(pending.size).toBe(0);
+  });
+});
+
+describe('film sync (streamed, with stalls)', () => {
+  const setup = (v: ReturnType<typeof video>, o: { onBuffering?: (b: boolean) => void } = {}) => {
+    const clock = { server: 1000, wall: 0 };
+    const sync = new MediaSync(v, {
+      serverNow: () => clock.server,
+      timers: null,
+      kind: 'film',
+      now: () => clock.wall,
+      ...o,
+    });
+    return { clock, sync };
+  };
+
+  it('seeks_to_the_room_position_on_join_then_trims_small_drift_with_the_rate', () => {
+    const v = video({ duration: 600, currentTime: 0 });
+    const { clock, sync } = setup(v);
+    clock.server = 1000 + 125_000; // the room is 125 s in
+    sync.apply(pb());
+    expect(v.seeks).toEqual([125]);
+    // 400 ms behind: not worth a seek, speed up a little.
+    clock.server = 1000 + 130_000;
+    v.currentTime = 129.6;
+    v.seeks.length = 0;
+    sync.check();
+    expect(v.seeks).toEqual([]);
+    expect(v.playbackRate).toBeCloseTo(1.05);
+    expect(FILM_SOFT_MS).toBe(250);
+    // 400 ms ahead: slow down.
+    v.currentTime = 130.4;
+    sync.check();
+    expect(v.playbackRate).toBeCloseTo(0.95);
+    // Back inside the band: the room's rate again.
+    v.currentTime = 130.02;
+    sync.check();
+    expect(v.playbackRate).toBe(1);
+  });
+
+  it('does_not_seek_again_while_a_seek_is_settling_or_the_element_is_buffering', () => {
+    const v = video({ duration: 600, currentTime: 0 });
+    const { clock, sync } = setup(v);
+    clock.server = 1000 + 60_000;
+    sync.apply(pb());
+    expect(v.seeks).toEqual([60]);
+    // The seek lands 3 s behind (network): inside the cooldown, trimmed only.
+    clock.server = 1000 + 63_000;
+    clock.wall = 1000;
+    v.currentTime = 60;
+    v.seeks.length = 0;
+    sync.check();
+    expect(v.seeks).toEqual([]);
+    // Cooldown over and still far behind: one more seek.
+    clock.wall = FILM_SEEK_COOLDOWN_MS + 1;
+    sync.check();
+    expect(v.seeks).toEqual([63]);
+    // Buffering (no future data): nothing is corrected, however far the room moved.
+    v.seeks.length = 0;
+    clock.wall += 10 * FILM_SEEK_COOLDOWN_MS;
+    clock.server += 30_000;
+    v.readyState = 2;
+    sync.check();
+    expect(v.seeks).toEqual([]);
+    // Data arrives: one catch-up seek.
+    v.readyState = 4;
+    sync.check();
+    expect(v.seeks).toEqual([93]);
+    expect(FILM_RESYNC_MS).toBe(1500);
+  });
+
+  it('reports_buffering_only_while_the_room_is_playing', () => {
+    const calls: boolean[] = [];
+    const v = video({ duration: 600, readyState: 4 });
+    const { clock, sync } = setup(v, { onBuffering: (b) => calls.push(b) });
+    sync.apply(pb());
+    v.readyState = 2;
+    sync.check();
+    sync.check();
+    v.readyState = 4;
+    sync.check();
+    expect(calls).toEqual([true, false]);
+    // A paused room is not "buffering" even with no data.
+    sync.apply(pb({ playing: false, position_ms: 5000 }));
+    v.readyState = 1;
+    sync.check();
+    expect(calls).toEqual([true, false]);
+    expect(clock.server).toBe(1000);
+  });
+
+  it('a_hidden_tab_pauses_and_rejoins_the_room_clock_when_shown', () => {
+    const v = video({ duration: 600, currentTime: 0 });
+    const { clock, sync } = setup(v);
+    sync.apply(pb());
+    expect(v.paused).toBe(false);
+    sync.setHidden(true);
+    expect(v.paused).toBe(true);
+    clock.server = 1000 + 40_000;
+    clock.wall = 100;
+    sync.check(); // hidden: leaves it alone
+    expect(v.paused).toBe(true);
+    expect(v.seeks).toEqual([]);
+    sync.setHidden(false);
+    expect(v.paused).toBe(false);
+    expect(v.seeks).toEqual([40]);
+    // nudge() does nothing while hidden
+    sync.setHidden(true);
+    const plays = v.plays;
+    v.paused = true;
+    sync.nudge();
+    expect(v.plays).toBe(plays);
+  });
+
+  it('recovers_from_an_element_error_by_reloading_a_few_times_then_gives_up', () => {
+    const pending: (() => void)[] = [];
+    const timers = { set: (fn: () => void) => (pending.push(fn), pending.length), clear: () => undefined };
+    let loads = 0;
+    const v = video({ duration: 600 }) as ReturnType<typeof video> & { load(): void };
+    v.load = () => void loads++;
+    const sync = new MediaSync(v, { serverNow: () => 1000, timers, kind: 'film' });
+    sync.apply(pb());
+    pending.length = 0;
+    for (let i = 0; i < 3; i++) {
+      expect(sync.recover()).toBe(true);
+      pending.shift()!();
+    }
+    expect(loads).toBe(3);
+    expect(sync.recover()).toBe(false);
+    sync.recovered();
+    expect(sync.recover()).toBe(true);
+  });
+
+  it('loops_keep_the_simple_300ms_rule', () => {
+    const v = video({ currentTime: 0.2 });
+    const sync = new MediaSync(v, { serverNow: () => 1000, timers: null, kind: 'loop' });
+    sync.apply(pb());
+    expect(v.seeks).toEqual([]);
+    expect(v.playbackRate).toBe(1);
   });
 });

@@ -156,7 +156,7 @@ const DRAG_TYPES = new Set(['drag_start', 'drag_start_selection', 'move_piece', 
 
 let mounted: BoardHandle | null = null;
 
-function setup(o: { snap?: Partial<RoomSnapshot>; spectator?: boolean; welcomeOver?: Record<string, unknown> } = {}): Setup {
+function setup(o: { snap?: Partial<RoomSnapshot>; spectator?: boolean; welcomeOver?: Record<string, unknown>; media?: BoardDeps['media'] } = {}): Setup {
   const c = clock();
   const sent: ClientMessage[] = [];
   const state = new RoomState({ now: () => c.now });
@@ -177,7 +177,7 @@ function setup(o: { snap?: Partial<RoomSnapshot>; spectator?: boolean; welcomeOv
       },
     },
     state,
-    media: { assetBase: '/play-app/' },
+    media: o.media ?? { assetBase: '/play-app/' },
     camera: new Camera(800, 600),
     createRenderer: (_canvas, _media, camera) => (renderer = new FakeRenderer(camera)),
     now: () => c.now,
@@ -656,6 +656,105 @@ describe('board', () => {
     expect(video.hasAttribute('playsinline')).toBe(true);
     expect(video.getAttribute('src')).toMatch(new RegExp(`^/play-app/builtin/${second.sha256}\\.mp4$`));
     expect(poster.getAttribute('src')).toMatch(new RegExp(`^/play-app/builtin/${second.sha256}\\.jpg$`));
+  });
+
+  describe('streamed films', () => {
+    const FILM = 'd'.repeat(64);
+    const catalog = {
+      resolve: (sha: string) =>
+        sha === FILM
+          ? {
+              sha256: FILM, title: 'A Film', kind: 'film' as const, builtin: false, extension: 'mp4' as const,
+              mp4: `https://rooms.example/api/catalog/${FILM}.mp4`, poster: `https://rooms.example/api/catalog/${FILM}.jpg`,
+              durationMs: 600_000, width: 640, height: 360, recommended: false, tags: [],
+              credit: { attribution: 'Jane Doe', license: 'CC-BY-4.0', sourceUrl: 'https://example.org/film' }, entry: null,
+            }
+          : null,
+    };
+    const film = (extra: Parameters<typeof setup>[0] = {}) =>
+      setup({ snap: { media_sha256: FILM, media_extension: 'mp4', playback: { playing: true, position_ms: 0, rate: 1, loop_start_ms: 0, loop_end_ms: 0, changed_at_ms: 0 } }, media: { assetBase: '/play-app/', catalog, storage: null }, ...extra });
+    const fake = (video: HTMLVideoElement, o: { readyState: number }) => {
+      Object.defineProperty(video, 'readyState', { value: o.readyState, configurable: true });
+      Object.defineProperty(video, 'duration', { value: 600, configurable: true });
+      Object.defineProperty(video, 'seeking', { value: false, configurable: true });
+      let t = 0;
+      Object.defineProperty(video, 'currentTime', { get: () => t, set: (v: number) => void (t = v), configurable: true });
+    };
+
+    it('streams_from_the_rooms_service_with_metadata_preload_and_cors', () => {
+      const s = film();
+      const video = s.root.querySelector('video')!;
+      expect(video.getAttribute('src')).toBe(`https://rooms.example/api/catalog/${FILM}.mp4`);
+      expect(video.crossOrigin).toBe('anonymous');
+      expect(video.preload).toBe('metadata');
+      expect(video.poster).toContain(`${FILM}.jpg`);
+      expect(video.muted).toBe(true);
+    });
+
+    it('offers_sound_off_by_default_for_films_but_not_loops', () => {
+      const s = film();
+      const sound = s.root.querySelector<HTMLElement>('.po-sound')!;
+      expect(sound.hidden).toBe(false);
+      expect(s.root.querySelector<HTMLButtonElement>('.po-sound-toggle')!.textContent).toBe('Sound off');
+      expect(s.root.querySelector('video')!.muted).toBe(true);
+      s.h.destroy();
+      const loop = setup();
+      expect(loop.root.querySelector<HTMLElement>('.po-sound')!.hidden).toBe(true);
+    });
+
+    it('shows_buffering_without_blocking_drags_and_clears_it_when_data_arrives', () => {
+      const s = film();
+      const video = s.root.querySelector('video')!;
+      const note = s.root.querySelector<HTMLElement>('.po-board-buffering')!;
+      expect(note.hidden).toBe(true);
+      fake(video, { readyState: 2 });
+      Object.defineProperty(video, 'paused', { value: false, configurable: true });
+      video.dispatchEvent(new Event('waiting'));
+      expect(note.hidden).toBe(false);
+      const [x, y] = s.at(0);
+      s.pointer('pointerdown', 1, x, y);
+      s.pointer('pointermove', 1, x + 30, y + 10);
+      s.pointer('pointerup', 1, x + 30, y + 10);
+      expect(s.drags().map((m) => m.type)).toContain('drag_start');
+      Object.defineProperty(video, 'readyState', { value: 4, configurable: true });
+      video.dispatchEvent(new Event('canplay'));
+      expect(note.hidden).toBe(true);
+    });
+
+    it('credits_the_film_in_an_about_panel_with_safe_links', () => {
+      const s = film();
+      const btn = s.root.querySelector<HTMLButtonElement>('.po-board-about')!;
+      expect(btn.hidden).toBe(false);
+      btn.click();
+      const panel = s.root.querySelector<HTMLElement>('.po-board-credits')!;
+      expect(panel.textContent).toContain('A Film');
+      expect(panel.textContent).toContain('Jane Doe');
+      expect(panel.textContent).toContain('CC-BY-4.0');
+      const links = [...panel.querySelectorAll('a')];
+      expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://creativecommons.org/licenses/by/4.0/', 'https://example.org/film']);
+      for (const a of links) expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+      panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(s.root.querySelector('.po-board-credits')).toBeNull();
+    });
+
+    it('a_hidden_tab_pauses_the_film', () => {
+      const s = film();
+      const video = s.root.querySelector('video')!;
+      let paused = 0;
+      Object.defineProperty(video, 'paused', { value: false, configurable: true });
+      video.pause = () => void paused++;
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      expect(paused).toBe(1);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    it('an_unknown_picture_toasts_and_hides_the_controls', () => {
+      const s = setup({ snap: { media_sha256: 'e'.repeat(64) }, media: { assetBase: '/play-app/', catalog, storage: null } });
+      expect(s.root.querySelector<HTMLElement>('.po-board-about')!.hidden).toBe(true);
+      expect(s.root.querySelector('.po-board-toast')!.textContent).toContain('not in the catalog');
+    });
   });
 
   it('media_resyncs_when_the_video_drifts', () => {

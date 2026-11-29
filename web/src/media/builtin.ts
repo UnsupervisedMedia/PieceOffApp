@@ -5,6 +5,11 @@ export interface BuiltinAssets {
   mp4: string;
   poster: string;
   title: string;
+  /** `film` streams from the rooms service, has sound and gets the streaming sync; default `loop`. */
+  kind?: 'film' | 'loop';
+  /** Credit line for the About panel (curated items only). */
+  credit?: { attribution: string; license: string; sourceUrl: string } | null;
+  durationMs?: number;
 }
 
 const files: Record<string, { mp4: string; poster: string }> = manifest;
