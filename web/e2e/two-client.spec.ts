@@ -786,7 +786,8 @@ test('film room: curated film streams from the Worker with Range and CORS, sound
       const grabbed = await mouseGrab(b, a, s, freePiece(s), bId, '(film room)');
       expect(grabbed.id).toBeGreaterThanOrEqual(0);
       await b.mouse.up();
-      await noLease(a, 'film room drag');
+      // Not the 3 s lease budget of the other tests: a film decoding in two software-GL browsers is slow on a shared machine.
+      await expect.poll(async () => held(await snap(a)), { timeout: 20_000 }).toEqual([]);
     });
     noPageErrors(A, B);
   } finally {

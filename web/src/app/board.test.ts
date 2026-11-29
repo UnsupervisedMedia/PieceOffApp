@@ -737,6 +737,23 @@ describe('board', () => {
       expect(s.root.querySelector('.po-board-credits')).toBeNull();
     });
 
+    it('the_host_starts_a_never_started_room_once_and_nobody_else_does', () => {
+      const started = { playing: false, position_ms: 0, rate: 1, loop_start_ms: 0, loop_end_ms: 0, changed_at_ms: 0 };
+      const host = film({ snap: { host_id: 'me', media_sha256: FILM, playback: started, queue: [{ sha256: FILM, extension: 'mp4', title: 'f', width: 640, height: 360, duration_ms: 600_000, available: true, position_ms: 0, loop_start_ms: 0, loop_end_ms: 0, seed_sha256: '', still_sha256: '', owner: '', source: 'curated', auto_released: false }] } });
+      expect(host.sent.filter((m) => m.type === 'set_playback')).toEqual([
+        { type: 'set_playback', playing: true, position_ms: 0, rate: 1, loop_start_ms: 0, loop_end_ms: 0 },
+      ]);
+      // A later snapshot of the same never-started room does not send it again.
+      host.receive({ type: 'snapshot', snapshot: host.state.snapshot()! });
+      expect(host.sent.filter((m) => m.type === 'set_playback')).toHaveLength(1);
+      host.h.destroy();
+      const guest = film({ snap: { host_id: 'someone-else', playback: started } });
+      expect(guest.sent.filter((m) => m.type === 'set_playback')).toEqual([]);
+      guest.h.destroy();
+      const paused = film({ snap: { host_id: 'me', playback: { ...started, changed_at_ms: 5 } } });
+      expect(paused.sent.filter((m) => m.type === 'set_playback')).toEqual([]);
+    });
+
     it('a_hidden_tab_pauses_the_film', () => {
       const s = film();
       const video = s.root.querySelector('video')!;

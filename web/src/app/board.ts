@@ -731,6 +731,17 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
     bufferEl.hidden = true;
     if (!sync.recover()) showToast('The video could not be played. The picture stays as a still.');
   });
+  // A room that was never started (the web host creates it paused at 0) starts its
+  // picture when its host arrives, once: a moving picture is the point of a film room.
+  // The host's later pause or seek sets a change time, so it never fires again.
+  let autostarted = false;
+  const maybeAutostart = (s: RoomSnapshot) => {
+    if (autostarted || spectator() || state.clientId === null || state.clientId !== s.host_id) return;
+    const p = s.playback;
+    if (p.playing || p.changed_at_ms !== 0 || p.position_ms !== 0 || (s.queue[s.current]?.duration_ms ?? 0) <= 0) return;
+    autostarted = true;
+    socket.send({ type: 'set_playback', playing: true, position_ms: 0, rate: p.rate > 0 ? p.rate : 1, loop_start_ms: 0, loop_end_ms: 0 });
+  };
   // A user gesture lets a refused autoplay start.
   listen(glCanvas, 'pointerdown', () => sync.nudge());
   listen(window, 'keydown', ((e: KeyboardEvent) => {
@@ -841,6 +852,7 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
       case 'snapshot':
         sync.apply(s.playback);
         restartClock();
+        maybeAutostart(s);
         break;
       case 'playback_changed':
         sync.apply(m.playback);
@@ -880,6 +892,7 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
     overlays.setHolders(first.holders);
     pushPieces();
     sync.apply(first.playback);
+    maybeAutostart(first);
     restartClock();
   }
   resize();
