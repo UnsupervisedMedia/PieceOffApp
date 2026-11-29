@@ -7,7 +7,7 @@ import { RoomState } from '../net/roomState';
 import { snapshot as baseSnapshot, welcome } from '../net/testkit';
 import type { ClientMessage, Piece, RoomSnapshot, ServerMessage } from '../protocol';
 import { initWasm } from '../test-wasm';
-import { formatClock, mountBoard, type BoardHandle, type RendererLike } from './board';
+import { formatClock, mountBoard, type BoardDeps, type BoardHandle, type RendererLike } from './board';
 import { BUILTIN_MEDIA } from './create';
 
 let V: number;

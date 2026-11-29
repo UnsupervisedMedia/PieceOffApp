@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { buildCredits } from './credits.mjs';
 
 // dist/ is the release bundle: start clean so no stale chunk ships.
 rmSync('dist', { recursive: true, force: true });
@@ -25,6 +26,12 @@ const result = await build({
 
 // The core wasm ships next to play.js; the app loads it from `assetBase`.
 copyFileSync('wasm/pieceoff_web_wasm_bg.wasm', 'dist/pieceoff_web_wasm_bg.wasm');
+
+// The catalog's credits for the site's own credits page (and the in-room About panel's data).
+writeFileSync(
+  'dist/credits.json',
+  JSON.stringify(buildCredits(JSON.parse(readFileSync('public/catalog.json', 'utf8'))), null, 2) + '\n',
+);
 
 // For scripts/web-check.sh: which outputs the entry pulls in up front.
 mkdirSync('build', { recursive: true });

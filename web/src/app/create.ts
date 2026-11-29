@@ -1,12 +1,13 @@
 // Creating a hosted room from the browser: `POST <api>/api/rooms` with the
 // `create_room` message as the body and the Turnstile token in
-// `x-turnstile-token` (worker/src/index.ts). Built-in puzzles only, checked
-// here before any request; one request per call, never retried (the Worker
+// `x-turnstile-token` (worker/src/index.ts). Built-in loops and curated
+// catalog items only (protocol v19), checked here before any request; one request per call, never retried (the Worker
 // rate-limits creation per address and caps rooms per day).
 import type { ClientMessage, CutStyle, Difficulty } from '../protocol';
 import { PUBLIC_NAME_REFUSED, parseCode } from './join';
 import { cleanName, nameAllowed, playerKey, browserStorage } from './names';
 import { clean_title } from '../../wasm/pieceoff_web_wasm.js';
+import type { Playable } from '../media/catalog';
 
 /** The bundled loops as the desktop app sends them: the canonical `.webp`
  *  (whose sha256 the core lists), its canvas size and its summed frame
@@ -36,6 +37,25 @@ export const BUILTIN_MEDIA: readonly BuiltinMedia[] = [
 export function builtinMedia(sha: string): BuiltinMedia | null {
   const s = typeof sha === 'string' ? sha.toLowerCase() : '';
   return BUILTIN_MEDIA.find((m) => m.sha256 === s) ?? null;
+}
+
+/** What `create_room` carries for a picture: the bundled loops as the desktop sends them
+ *  (`.webp`), curated items as the catalog lists them (`.mp4`, its size and length). */
+export function pictureFor(
+  sha: string,
+  catalog?: { resolve(sha256: string): Playable | null },
+): { sha256: string; extension: 'webp' | 'mp4'; width: number; height: number; durationMs: number } | null {
+  const builtin = builtinMedia(sha);
+  if (builtin) return { sha256: builtin.sha256, extension: 'webp', width: builtin.width, height: builtin.height, durationMs: builtin.durationMs };
+  const p = catalog?.resolve(sha);
+  if (!p) return null;
+  return { sha256: p.sha256, extension: p.extension, width: p.width, height: p.height, durationMs: p.durationMs };
+}
+
+/** The piece-count preset a picture starts on: a film is long, so a mid-size board; a short
+ *  loop repeats, so a finer one. Never above `Hard`. */
+export function defaultPieceCount(p: { kind: 'film' | 'loop'; builtin: boolean }): number {
+  return p.kind === 'loop' && !p.builtin ? 108 : 48;
 }
 
 // ---- piece counts (desktop ui.rs PIECE_PRESETS / grid_for_piece_count) ----
@@ -161,6 +181,8 @@ function refusal(status: number, text: string | null): CreateError {
 
 export interface CreateRoomDeps {
   api: string;
+  /** Resolves curated catalog items (films, HD loops); the bundled loops always resolve. */
+  catalog?: { resolve(sha256: string): Playable | null };
   turnstileToken: string;
   title: string;
   rows: number;
@@ -184,8 +206,8 @@ export interface CreatedRoom {
 }
 
 export async function createRoom(deps: CreateRoomDeps): Promise<CreatedRoom> {
-  const media = builtinMedia(deps.sha);
-  if (!media) throw new CreateError('not-builtin', 'PieceOff Online uses the built-in puzzles only. Pick one of those.');
+  const picked = pictureFor(deps.sha, deps.catalog);
+  if (!picked) throw new CreateError('not-builtin', 'PieceOff Online plays the puzzles in its catalog only. Pick one of those.');
   if (!validGrid(deps.rows, deps.columns)) {
     throw new CreateError('invalid-grid', `Choose between ${MIN_SIDE} and ${MAX_SIDE} rows and columns, at most ${MAX_PIECES} pieces.`);
   }
@@ -199,14 +221,14 @@ export async function createRoom(deps: CreateRoomDeps): Promise<CreatedRoom> {
     type: 'create_room',
     name,
     title: cleanTitle(deps.title),
-    media_sha256: media.sha256,
-    media_extension: 'webp',
-    width: media.width,
-    height: media.height,
+    media_sha256: picked.sha256,
+    media_extension: picked.extension,
+    width: picked.width,
+    height: picked.height,
     rows: deps.rows,
     columns: deps.columns,
     initial_snapshot: null,
-    duration_ms: media.durationMs,
+    duration_ms: picked.durationMs,
     player_key: deps.playerKey ?? playerKey(browserStorage()),
     cut_style: deps.cutStyle ?? 'jigsaw',
     listed: deps.listed,

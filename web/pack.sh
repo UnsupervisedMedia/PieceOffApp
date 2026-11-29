@@ -10,7 +10,8 @@
 # (web/wasm, from web/build-wasm.sh or scripts/web-check.sh) must already be built.
 #
 # Contents (tar root = play-app/): play.js, chunks/*.js, play.css,
-# pieceoff_web_wasm_bg.wasm, builtin/* (mp4, jpg posters, manifest.json),
+# pieceoff_web_wasm_bg.wasm, credits.json (the curated catalog's attribution and
+# licences, for the site's credits page), builtin/* (mp4, jpg posters, manifest.json),
 # play-app.json (entry/css/wasm paths, version, protocol, sha256 per file),
 # SHA256SUMS, LICENSE, THIRD_PARTY_NOTICES.txt (the Rust crates in the wasm and
 # the npm packages in the bundle). The wasm glue is inlined in play.js.
@@ -47,7 +48,7 @@ fi
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/pieceoff-web-pack.XXXXXX")
 STAGE="$WORK/stage"
 mkdir -p "$STAGE/chunks" "$STAGE/builtin"
-cp dist/play.js dist/play.css dist/pieceoff_web_wasm_bg.wasm "$STAGE/"
+cp dist/play.js dist/play.css dist/pieceoff_web_wasm_bg.wasm dist/credits.json "$STAGE/"
 cp dist/chunks/*.js "$STAGE/chunks/"
 cp public/builtin/* "$STAGE/builtin/"
 cp "$ROOT/LICENSE" "$STAGE/LICENSE"

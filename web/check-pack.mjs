@@ -51,7 +51,7 @@ const files = new Map(); // posix relative path -> Buffer
 })(out, '');
 
 // 1. Allow-list: nothing else ships.
-const FIXED = new Set(['play-app.json', 'SHA256SUMS', 'LICENSE', 'THIRD_PARTY_NOTICES.txt']);
+const FIXED = new Set(['play-app.json', 'SHA256SUMS', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'credits.json']);
 const allowed = (p) =>
   FIXED.has(p) ||
   p === 'play.js' || p === 'play.css' || p === 'pieceoff_web_wasm_bg.wasm' ||
@@ -139,6 +139,20 @@ try {
   }
 } catch {
   bad('builtin/manifest.json missing or not JSON');
+}
+
+// 4b. credits.json: one entry per curated catalog item (the packed wasm's list), each credited.
+try {
+  const credits = JSON.parse(files.get('credits.json').toString('utf8'));
+  const glue = await import(join(HERE, 'wasm/pieceoff_web_wasm.js'));
+  const want = JSON.parse(glue.curated_catalog_json()).map((e) => e.sha256).sort();
+  const got = credits.items.map((e) => e.sha256).sort();
+  if (JSON.stringify(want) !== JSON.stringify(got)) bad('credits.json does not list exactly the wasm catalog');
+  for (const e of credits.items) {
+    for (const k of ['title', 'attribution', 'license', 'source_url']) if (typeof e[k] !== 'string' || e[k] === '') bad(`credits.json ${e.id}: missing ${k}`);
+  }
+} catch (e) {
+  bad(`credits.json missing or invalid: ${e.message}`);
 }
 
 // 5. Relative imports resolve inside the tarball; the static graph from the

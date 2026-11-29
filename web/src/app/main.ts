@@ -8,8 +8,10 @@ import { renderEnd } from '../ui/fatal';
 import { LandingScreen } from '../ui/landing';
 import { renderNamePrompt } from '../ui/namePrompt';
 import { readConfig, type WebConfig } from './config';
-import { BUILTIN_MEDIA, CreateError, createRoom, gridForPieceCount } from './create';
+import { CreateError, createRoom, gridForPieceCount } from './create';
 import { codeFromSearch, joinFlow, parseCode, type JoinDeps, type JoinFlow, type JoinState, type StartOptions } from './join';
+import { catalogFor } from '../media/store';
+import type { CatalogStore } from '../media/catalog';
 import { loadBoard as defaultLoadBoard, type BoardModule } from './loadBoard';
 import { LobbyPoller, fetchLobby, quickMatch, type LobbyRoom } from './lobby';
 import { browserStorage, cleanName, loadName, playerKey, saveName, saveResume, type AppStorage } from './names';
@@ -32,6 +34,8 @@ export interface AppDeps {
   visibility?: EventTarget & { visibilityState?: string };
   random?: () => number;
   loadBoard?: () => Promise<BoardModule>;
+  /** The picture catalog (default: the page's, from the wasm plus the Worker's list). */
+  catalog?: CatalogStore;
 }
 
 export interface App {
@@ -46,6 +50,7 @@ export function startApp(d: AppDeps): App {
   const f = d.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const api = d.config.api;
   const join = joinFlow({ api, storage, socket: d.socket });
+  const catalog = d.catalog ?? catalogFor(d.config);
 
   const banner = new Banner();
   const main = h('main', { class: 'po-main' });
@@ -144,21 +149,24 @@ export function startApp(d: AppDeps): App {
       return;
     }
     const r = d.random ?? Math.random;
-    const sha = BUILTIN_MEDIA[Math.floor(r() * BUILTIN_MEDIA.length) % BUILTIN_MEDIA.length]!.sha256;
+    // Quick match starts a short picture: a loop, never a feature-length film.
+    const loops = catalog.items().filter((i) => i.kind === 'loop');
+    const sha = loops[Math.floor(r() * loops.length) % loops.length]?.sha256;
     openCreate({ listed: true, sha, note: 'No public room has a free seat right now. Start one:' });
   }
 
   function openCreate(o: { listed: boolean; sha?: string; note?: string }): void {
     banner.hide();
+    void catalog.refresh();
     const cf = new CreateForm({
-      assetBase: d.config.assetBase,
+      catalog,
       name: loadName(storage),
       listed: o.listed,
       sha: o.sha,
       note: o.note,
       back: () => showLanding(),
       submit: (v) => {
-        const media = BUILTIN_MEDIA.find((m) => m.sha256 === v.sha);
+        const media = catalog.resolve(v.sha);
         const token = cf.currentToken;
         if (!media || !token) return;
         const grid = gridForPieceCount(v.pieces, media.width / media.height, v.cutStyle);
@@ -171,6 +179,7 @@ export function startApp(d: AppDeps): App {
           rows: grid.rows,
           columns: grid.columns,
           sha: media.sha256,
+          catalog,
           name: v.name,
           listed: v.listed,
           cutStyle: v.cutStyle,

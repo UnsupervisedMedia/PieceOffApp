@@ -13,6 +13,8 @@ import {
   MIN_SIDE,
   PIECE_PRESETS,
   cleanTitle,
+  defaultPieceCount,
+  pictureFor,
   validGrid,
   createRoom,
   gridForPieceCount,
@@ -256,3 +258,35 @@ function webpInfo(b: Uint8Array): { width: number; height: number; durationMs: n
   }
   return { width, height, durationMs };
 }
+
+describe('curated catalog pictures', () => {
+  const FILM = 'c'.repeat(64);
+  const catalog = {
+    resolve: (sha: string) =>
+      sha === FILM
+        ? ({ sha256: FILM, title: 'Film', kind: 'film', builtin: false, extension: 'mp4', width: 1280, height: 720, durationMs: 600_000 } as never)
+        : null,
+  };
+
+  it('sends_the_catalogs_extension_size_and_length', async () => {
+    const f = fetchReturning(200, { code: 'ABCD2345', client_id: 'cid-1', resume_token: 'secret-1' });
+    await createRoom({ ...base, sha: FILM, catalog, fetch: f as unknown as typeof fetch });
+    const body = JSON.parse(String(f.mock.calls[0]![1]!.body));
+    expect(body).toMatchObject({ media_sha256: FILM, media_extension: 'mp4', width: 1280, height: 720, duration_ms: 600_000 });
+  });
+
+  it('refuses_unknown_pictures_before_any_request_even_with_a_catalog', async () => {
+    const f = fetchReturning(200, {});
+    await expect(createRoom({ ...base, sha: 'd'.repeat(64), catalog, fetch: f as unknown as typeof fetch })).rejects.toMatchObject({ kind: 'not-builtin' });
+    expect(f).not.toHaveBeenCalled();
+    expect(pictureFor(FILM)).toBeNull();
+    expect(pictureFor(TIDAL)?.extension).toBe('webp');
+  });
+
+  it('picks_piece_count_defaults_by_kind', () => {
+    expect(defaultPieceCount({ kind: 'film', builtin: false })).toBe(48);
+    expect(defaultPieceCount({ kind: 'loop', builtin: false })).toBe(108);
+    expect(defaultPieceCount({ kind: 'loop', builtin: true })).toBe(48);
+    for (const k of ['film', 'loop'] as const) expect(PIECE_PRESETS.map((p) => p.count)).toContain(defaultPieceCount({ kind: k, builtin: false }));
+  });
+});

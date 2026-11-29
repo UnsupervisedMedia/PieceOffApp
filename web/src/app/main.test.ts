@@ -3,7 +3,7 @@ import { protocol_version } from '../../wasm/pieceoff_web_wasm.js';
 import { initWasm } from '../test-wasm';
 import { FakeSocket, FakeVisibility, welcome } from '../net/testkit';
 import { DEFAULT_CONFIG } from './config';
-import { BUILTIN_MEDIA } from './create';
+import { catalogFor } from '../media/store';
 import { startApp, type App } from './main';
 import { memoryStorage, type AppStorage } from './names';
 import type { TurnstileApi } from './turnstile';
@@ -188,7 +188,8 @@ describe('app', () => {
     await flush();
     expect(root.querySelector('h1')!.textContent).toBe('Create a room');
     expect(root.querySelector<HTMLInputElement>('input[name=listed]')!.checked).toBe(true);
-    expect(root.querySelector<HTMLInputElement>('input[name=puzzle]:checked')!.value).toBe(BUILTIN_MEDIA[0]!.sha256);
+    const firstLoop = catalogFor({ api: 'https://rooms.example', assetBase: DEFAULT_CONFIG.assetBase }).items().find((i) => i.kind === 'loop')!;
+    expect(root.querySelector<HTMLInputElement>('input[name=puzzle]:checked')!.value).toBe(firstLoop.sha256);
     expect(ts.render).toHaveBeenCalledTimes(1);
   });
 

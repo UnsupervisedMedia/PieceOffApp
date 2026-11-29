@@ -1,9 +1,10 @@
-// Create a room: one of the eight built-in puzzles, a piece count, a cut style,
-// the v16 difficulty options (turned pieces, no hints), listed or invite-only,
-// the host's name, and the Turnstile check.
-import { BUILTIN_MEDIA, CUT_STYLES, LARGE_BOARD, PIECE_PRESETS } from '../app/create';
+// Create a room: a picture from the catalog (curated films and HD loops, plus
+// the eight bundled loops; filter, poster thumbnails, duration, credit), a
+// piece count, a cut style, the v16 difficulty options (turned pieces, no
+// hints), listed or invite-only, the host's name, and the Turnstile check.
+import { CUT_STYLES, LARGE_BOARD, PIECE_PRESETS, defaultPieceCount } from '../app/create';
 import { MAX_NAME_CHARS } from '../app/names';
-import { builtinAssets } from '../media/builtin';
+import { filterCatalog, formatDuration, type CatalogFilter, type Playable } from '../media/catalog';
 import type { CutStyle, Difficulty } from '../protocol';
 import { button, h, uid } from './dom';
 
@@ -17,8 +18,14 @@ export interface CreateValues {
   name: string;
 }
 
+/** The part of the picture catalog the form reads. */
+export interface PictureCatalog {
+  items(): Playable[];
+  onChange(fn: () => void): () => void;
+}
+
 export interface CreateFormOptions {
-  assetBase: string;
+  catalog: PictureCatalog;
   name: string;
   listed: boolean;
   /** Preselect this puzzle (Quick match with no open rooms picks one at random). */
@@ -39,27 +46,50 @@ export class CreateForm {
   private busy = false;
   private cooldownUntil = 0;
   private cooldownTimer: ReturnType<typeof setTimeout> | null = null;
+  private selected = '';
+  private filter: CatalogFilter = 'all';
+  private query = '';
+  private piecesTouched = false;
+  private readonly cards: HTMLElement;
+  private readonly movingNote: HTMLElement;
+  private readonly unsubscribe: () => void;
 
   constructor(private readonly o: CreateFormOptions) {
-    const pick = o.sha && BUILTIN_MEDIA.some((m) => m.sha256 === o.sha) ? o.sha : BUILTIN_MEDIA[0]!.sha256;
-    const puzzles = h('fieldset', { class: 'puzzles' }, h('legend', {}, 'Puzzle'));
-    for (const m of BUILTIN_MEDIA) {
-      const id = uid('puzzle');
-      const poster = builtinAssets(m.sha256, `${o.assetBase}builtin/`)?.poster;
-      puzzles.append(
-        h(
-          'div',
-          { class: 'puzzle' },
-          h('input', { type: 'radio', name: 'puzzle', id, value: m.sha256, checked: m.sha256 === pick, class: 'visually-hidden' }),
-          h(
-            'label',
-            { for: id },
-            poster ? h('img', { src: poster, alt: '', width: 120, height: 80, loading: 'lazy', decoding: 'async' }) : null,
-            h('span', {}, m.title),
-          ),
-        ),
-      );
+    const items = o.catalog.items();
+    this.selected = (o.sha && items.some((m) => m.sha256 === o.sha) ? o.sha : (items.find((m) => m.recommended) ?? items[0])?.sha256) ?? '';
+    const puzzles = h('fieldset', { class: 'puzzles' }, h('legend', {}, 'Picture'));
+    const filters = h('div', { class: 'chips po-kind-filter', role: 'group', 'aria-label': 'Show' });
+    for (const [value, label] of [['all', 'All'], ['film', 'Films'], ['loop', 'Loops']] as const) {
+      const id = uid('kind');
+      const radio = h('input', { type: 'radio', name: 'kind', id, value, checked: value === 'all', class: 'visually-hidden' });
+      radio.addEventListener('change', () => {
+        this.filter = value;
+        this.renderCards();
+      });
+      filters.append(h('span', { class: 'chip' }, radio, h('label', { for: id }, label)));
     }
+    const searchId = uid('search');
+    const search = h('input', {
+      id: searchId,
+      type: 'search',
+      class: 'input po-catalog-search',
+      placeholder: 'Search pictures',
+      'aria-label': 'Search pictures',
+      autocomplete: 'off',
+      maxlength: 40,
+    });
+    search.addEventListener('input', () => {
+      this.query = search.value;
+      this.renderCards();
+    });
+    this.cards = h('div', { class: 'po-catalog', role: 'radiogroup', 'aria-label': 'Pictures' });
+    this.cards.addEventListener('change', (e) => {
+      const t = e.target as HTMLInputElement;
+      if (t.name !== 'puzzle') return;
+      this.select(t.value);
+    });
+    this.movingNote = h('p', { class: 'muted po-moving-note', role: 'status', 'aria-live': 'polite' });
+    puzzles.append(h('div', { class: 'po-catalog-bar' }, filters, search), this.cards, this.movingNote);
 
     const pieces = h('fieldset', { class: 'chips' }, h('legend', {}, 'Pieces'));
     for (const p of PIECE_PRESETS) {
@@ -68,7 +98,7 @@ export class CreateForm {
         h(
           'span',
           { class: 'chip' },
-          h('input', { type: 'radio', name: 'pieces', id, value: p.count, checked: p.count === 48, class: 'visually-hidden' }),
+          h('input', { type: 'radio', name: 'pieces', id, value: p.count, checked: p.count === this.pieceDefault(), class: 'visually-hidden' }),
           h('label', { for: id }, `${p.label} · ${p.count}`),
         ),
       );
@@ -159,13 +189,18 @@ export class CreateForm {
       h('div', { class: 'actions' }, this.submitBtn, button('Back', o.back)),
     );
 
-    this.el.addEventListener('change', syncLarge);
+    this.el.addEventListener('change', (e) => {
+      if ((e.target as HTMLInputElement).name === 'pieces') this.piecesTouched = true;
+      syncLarge();
+    });
+    this.renderCards();
+    this.unsubscribe = o.catalog.onChange(() => this.renderCards());
 
     this.el.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!this.ready()) return;
       const data = new FormData(this.el);
-      const sha = String(data.get('puzzle') ?? '');
+      const sha = this.selected;
       const name = nameInput.value;
       if (name.trim() === '') {
         this.setError('Type a name first.');
@@ -174,7 +209,7 @@ export class CreateForm {
       }
       this.o.submit({
         sha,
-        title: BUILTIN_MEDIA.find((m) => m.sha256 === sha)?.title ?? '',
+        title: o.catalog.items().find((m) => m.sha256 === sha)?.title ?? '',
         pieces: Number(data.get('pieces')),
         cutStyle: (String(data.get('cut')) as CutStyle) || 'jigsaw',
         difficulty: { rotation: data.get('rotation') !== null, no_hints: data.get('no_hints') !== null },
@@ -223,6 +258,74 @@ export class CreateForm {
 
   destroy(): void {
     if (this.cooldownTimer) clearTimeout(this.cooldownTimer);
+    this.unsubscribe();
+  }
+
+  private current(): Playable | undefined {
+    return this.o.catalog.items().find((m) => m.sha256 === this.selected);
+  }
+
+  private pieceDefault(): number {
+    const p = this.current();
+    return p ? defaultPieceCount(p) : 48;
+  }
+
+  /** Picking a picture: tell the player it moves (and sounds), and start the piece count at its default until they choose. */
+  private select(sha: string): void {
+    this.selected = sha;
+    const p = this.current();
+    if (p && !this.piecesTouched) {
+      const radio = this.el.querySelector<HTMLInputElement>(`input[name=pieces][value="${defaultPieceCount(p)}"]`);
+      if (radio) radio.checked = true;
+    }
+    this.el.dispatchEvent(new Event('change'));
+    this.note();
+  }
+
+  private note(): void {
+    const p = this.current();
+    this.movingNote.textContent = !p
+      ? ''
+      : p.kind === 'film'
+        ? 'The picture is a film: it plays while you solve, and has sound (it starts muted).'
+        : 'The picture is a moving loop: it plays while you solve.';
+  }
+
+  private renderCards(): void {
+    const items = this.o.catalog.items();
+    if (!items.some((m) => m.sha256 === this.selected)) this.selected = items[0]?.sha256 ?? '';
+    const shown = filterCatalog(items, this.filter, this.query);
+    this.cards.replaceChildren();
+    if (shown.length === 0) this.cards.append(h('p', { class: 'muted' }, 'No pictures match.'));
+    for (const m of shown) {
+      const id = uid('puzzle');
+      const length = formatDuration(m.durationMs);
+      const meta = `${m.kind === 'film' ? 'Film' : 'Loop'}${length ? ` · ${length}` : ''}${m.kind === 'film' ? ' · sound' : ''}`;
+      this.cards.append(
+        h(
+          'div',
+          { class: `puzzle po-card po-card--${m.kind}` },
+          h('input', { type: 'radio', name: 'puzzle', id, value: m.sha256, checked: m.sha256 === this.selected, class: 'visually-hidden' }),
+          h(
+            'label',
+            { for: id },
+            h('img', { src: m.poster, alt: '', width: 160, height: Math.round((160 * m.height) / m.width), loading: 'lazy', decoding: 'async' }),
+            h('span', { class: 'po-card-title' }, m.title),
+            h('span', { class: 'po-card-meta muted' }, meta),
+          ),
+          m.credit?.attribution
+            ? h(
+                'span',
+                { class: 'po-card-credit muted' },
+                m.credit.sourceUrl
+                  ? h('a', { href: m.credit.sourceUrl, target: '_blank', rel: 'noopener noreferrer' }, m.credit.attribution)
+                  : m.credit.attribution,
+              )
+            : null,
+        ),
+      );
+    }
+    this.note();
   }
 
   private ready(): boolean {

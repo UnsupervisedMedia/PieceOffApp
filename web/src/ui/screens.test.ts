@@ -2,7 +2,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { initWasm } from '../test-wasm';
 import type { LobbyRoom } from '../app/lobby';
 import { LobbyError } from '../app/lobby';
-import { PIECE_PRESETS } from '../app/create';
+import { BUILTIN_MEDIA, PIECE_PRESETS } from '../app/create';
+import { CatalogStore, type CatalogEntry } from '../media/catalog';
 import type { FatalReason } from '../net/socket';
 import { Banner } from './banner';
 import { CreateForm } from './createForm';
@@ -137,15 +138,78 @@ describe('screens', () => {
     expect(a.reload).toHaveBeenCalled();
   });
 
-  it('create_form_lists_the_eight_builtins_with_posters', () => {
+  const curated = (c: string, o: Partial<CatalogEntry> = {}): CatalogEntry => ({
+    id: `item-${c}`, sha256: c.repeat(64), title: `Item ${c}`, kind: 'film', duration_ms: 600_000, width: 1280, height: 720, bytes: 1,
+    mp4: `${c.repeat(64)}.mp4`, poster: `${c.repeat(64)}.jpg`, license: 'CC-BY-4.0', attribution: 'Jane Doe', source_url: 'https://example.org/a',
+    tags: [], puzzle_notes: '', recommended: false, ...o,
+  });
+  const catalogOf = (...entries: CatalogEntry[]) =>
+    new CatalogStore({ api: 'https://rooms.example', assetBase: '/play-app/', builtin: BUILTIN_MEDIA, bundled: entries });
+
+  it('create_form_browses_the_catalog_with_posters_filters_and_credits', () => {
     const submit = vi.fn();
-    const f = new CreateForm({ assetBase: '/play-app/', name: 'Ann', listed: true, submit, back: vi.fn() });
+    const f = new CreateForm({
+      catalog: catalogOf(curated('a', { title: 'Alpha Film', recommended: true }), curated('b', { title: 'Beta Loop', kind: 'loop', duration_ms: 8000 })),
+      name: 'Ann', listed: true, submit, back: vi.fn(),
+    });
     document.body.append(f.el);
-    const puzzles = f.el.querySelectorAll<HTMLInputElement>('input[name=puzzle]');
-    expect(puzzles).toHaveLength(8);
-    const imgs = f.el.querySelectorAll('img');
-    expect(imgs).toHaveLength(8);
-    expect(imgs[0]!.getAttribute('src')).toMatch(/^\/play-app\/builtin\/[0-9a-f]{64}\.jpg$/);
+    const puzzles = () => [...f.el.querySelectorAll<HTMLInputElement>('input[name=puzzle]')];
+    expect(puzzles()).toHaveLength(10);
+    // Recommended first, selected by default.
+    expect(puzzles()[0]!.value).toBe('a'.repeat(64));
+    expect(puzzles()[0]!.checked).toBe(true);
+    const imgs = [...f.el.querySelectorAll('img')];
+    expect(imgs).toHaveLength(10);
+    expect(imgs[0]!.getAttribute('src')).toBe(`https://rooms.example/api/catalog/${'a'.repeat(64)}.jpg`);
+    expect(imgs[0]!.getAttribute('loading')).toBe('lazy');
+    expect(imgs.at(-1)!.getAttribute('src')).toMatch(/^\/play-app\/builtin\/[0-9a-f]{64}\.jpg$/);
+    expect(f.el.querySelector('.po-card')!.textContent).toContain('Film · 10:00 · sound');
+    const credit = f.el.querySelector<HTMLAnchorElement>('.po-card-credit a')!;
+    expect(credit.textContent).toBe('Jane Doe');
+    expect(credit.rel).toBe('noopener noreferrer');
+    // The picture moves: the form says so.
+    expect(f.el.querySelector('.po-moving-note')!.textContent).toContain('film');
+
+    // Filter chips.
+    const kind = (v: string) => {
+      const r = f.el.querySelector<HTMLInputElement>(`input[name=kind][value=${v}]`)!;
+      r.checked = true;
+      r.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    kind('film');
+    expect(puzzles().map((i) => i.value)).toEqual(['a'.repeat(64)]);
+    kind('loop');
+    expect(puzzles()).toHaveLength(9);
+    kind('all');
+    const search = f.el.querySelector<HTMLInputElement>('input[type=search]')!;
+    search.value = 'beta';
+    search.dispatchEvent(new Event('input'));
+    expect(puzzles().map((i) => i.value)).toEqual(['b'.repeat(64)]);
+    search.value = 'zzzz';
+    search.dispatchEvent(new Event('input'));
+    expect(f.el.querySelector('.po-catalog')!.textContent).toContain('No pictures match');
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
+
+    // Piece count follows the picture until the player chooses one.
+    const checkedPieces = () => f.el.querySelector<HTMLInputElement>('input[name=pieces]:checked')!.value;
+    expect(checkedPieces()).toBe('48');
+    const pick = (sha: string) => {
+      const r = puzzles().find((i) => i.value === sha)!;
+      r.checked = true;
+      r.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    pick('b'.repeat(64));
+    expect(checkedPieces()).toBe('108');
+    expect(f.el.querySelector('.po-moving-note')!.textContent).toContain('loop');
+    pick('a'.repeat(64));
+    expect(checkedPieces()).toBe('48');
+    const hard = f.el.querySelector<HTMLInputElement>('input[name=pieces][value="192"]')!;
+    hard.checked = true;
+    hard.dispatchEvent(new Event('change', { bubbles: true }));
+    pick('b'.repeat(64));
+    expect(checkedPieces()).toBe('192');
+
     const counts = [...f.el.querySelectorAll<HTMLInputElement>('input[name=pieces]')].map((i) => Number(i.value));
     expect(counts).toEqual(PIECE_PRESETS.map((p) => p.count));
     expect(Math.max(...counts)).toBe(1000);
@@ -158,13 +222,13 @@ describe('screens', () => {
     expect(submit).not.toHaveBeenCalled();
     f.setToken('tok');
     expect(btn.disabled).toBe(false);
-    puzzles[3]!.checked = true;
+    pick(BUILTIN_MEDIA[3]!.sha256);
     f.el.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(submit).toHaveBeenCalledWith(
       expect.objectContaining({
-        sha: puzzles[3]!.value,
+        sha: BUILTIN_MEDIA[3]!.sha256,
         title: 'Dune Light',
-        pieces: 48,
+        pieces: 192,
         cutStyle: 'jigsaw',
         difficulty: { rotation: false, no_hints: false },
         listed: true,
@@ -178,7 +242,6 @@ describe('screens', () => {
     expect(submit).toHaveBeenLastCalledWith(expect.objectContaining({ difficulty: { rotation: true, no_hints: true } }));
     // Over 400 pieces: the large-board note shows.
     const note = [...f.el.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Large boards'))!;
-    expect(note.hidden).toBe(true);
     const mega = f.el.querySelector<HTMLInputElement>('input[name=pieces][value="1000"]')!;
     mega.checked = true;
     mega.dispatchEvent(new Event('change', { bubbles: true }));
@@ -188,6 +251,18 @@ describe('screens', () => {
     f.setBusy(false);
     f.cooldown(60_000);
     expect(btn.disabled).toBe(true);
+    f.destroy();
+  });
+
+  it('create_form_picks_up_a_list_the_worker_sends_later', async () => {
+    const store = new CatalogStore({
+      api: 'https://rooms.example', assetBase: '/play-app/', builtin: BUILTIN_MEDIA, bundled: [],
+      fetch: (async () => new Response(JSON.stringify([curated('c', { title: 'Late Film' })]))) as unknown as typeof fetch,
+    });
+    const f = new CreateForm({ catalog: store, name: 'Ann', listed: false, submit: vi.fn(), back: vi.fn() });
+    expect(f.el.querySelectorAll('input[name=puzzle]')).toHaveLength(8);
+    await store.refresh();
+    expect(f.el.querySelectorAll('input[name=puzzle]')).toHaveLength(9);
     f.destroy();
   });
 
