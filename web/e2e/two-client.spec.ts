@@ -44,6 +44,9 @@ interface Piece {
 }
 interface Snap {
   invite_code: string;
+  media_sha256: string;
+  media_extension: string;
+  queue: { sha256: string; extension: string; duration_ms: number; source: string; available: boolean }[];
   width: number;
   height: number;
   rows: number;
@@ -228,6 +231,8 @@ async function touchPath(cdp: CDPSession, from: Pt, to: Pt, steps: number, id = 
 async function createRoom(a: Page, name: string, o: { rotation?: boolean } = {}): Promise<Snap> {
   await a.goto(`${SITE}/`);
   await a.getByRole('button', { name: 'Create room' }).click();
+  // A bundled 3:2 loop (4 x 3 cells at Easy): these tests do not depend on what the catalog holds.
+  await a.locator('.po-card label', { hasText: 'Slow Orbit' }).click();
   await a.locator('label', { hasText: /^Easy · 12$/ }).click();
   if (o.rotation) await a.getByLabel('Rotate pieces').check();
   await a.fill('form input[name=name]', name);
@@ -658,6 +663,130 @@ test('rotation room: create with turned pieces, turn a held piece upright, snap 
       await b.mouse.up();
       await noLease(a, 'turned drop');
       expect(piece((await snap(a))!, g.id).placed).toBe(false);
+    });
+    noPageErrors(A, B);
+  } finally {
+    const log = [...A.log, ...B.log];
+    if (log.length) await test.info().attach('browser-log', { body: log.join('\n'), contentType: 'text/plain' });
+    await A.ctx.close();
+    await B.ctx.close();
+  }
+});
+
+// ---- a catalog film ------------------------------------------------------------------
+
+/** Create a room on the first film in the catalog (Films filter, first card). Skips when there is none. */
+async function createFilmRoom(a: Page, name: string): Promise<Snap> {
+  await a.goto(`${SITE}/`);
+  await a.getByRole('button', { name: 'Create room' }).click();
+  await a.locator('.po-kind-filter label', { hasText: 'Films' }).click();
+  const cards = a.locator('.po-card--film label');
+  test.skip((await cards.count()) === 0, 'the catalog has no film');
+  await cards.first().click();
+  await expect(a.locator('.po-moving-note')).toContainText('film');
+  await a.locator('label', { hasText: /^Easy · 12$/ }).click();
+  await a.fill('form input[name=name]', name);
+  const submit = a.locator('form button[type=submit]');
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  return boardReady(a);
+}
+
+const videoState = (p: Page) =>
+  p.evaluate(() => {
+    const v = document.querySelector('video')!;
+    return { src: v.currentSrc || v.getAttribute('src') || '', time: v.currentTime, duration: v.duration, ready: v.readyState, muted: v.muted, paused: v.paused, cors: v.crossOrigin };
+  });
+
+test('film room: curated film streams from the Worker with Range and CORS, sound starts muted, credits show, B joins in sync', async ({ browser }) => {
+  const A = await newClient(browser, { viewport: { width: 1100, height: 720 } }, 'A');
+  const B = await newClient(browser, { viewport: { width: 1000, height: 700 } }, 'B');
+  const a = A.page;
+  const b = B.page;
+  const media: { url: string; status: number; range: string | null; acao: string | null; expose: string | null }[] = [];
+  a.on('response', (r) => {
+    if (/\/api\/catalog\/[0-9a-f]{64}\.mp4$/.test(r.url())) {
+      const h = r.headers();
+      media.push({ url: r.url(), status: r.status(), range: h['content-range'] ?? null, acao: h['access-control-allow-origin'] ?? null, expose: h['access-control-expose-headers'] ?? null });
+    }
+  });
+  try {
+    let s0!: Snap;
+    await test.step('A creates a room on a catalog film', async () => {
+      s0 = await createFilmRoom(a, 'Ann');
+      expect(s0.media_extension).toBe('mp4');
+      expect(s0.queue[0]).toMatchObject({ sha256: s0.media_sha256, source: 'curated', available: true });
+      expect(s0.queue[0]!.duration_ms).toBeGreaterThan(0);
+    });
+
+    await test.step('the video element streams it from the Worker, cross-origin, muted until the player unmutes', async () => {
+      await expect.poll(async () => (await videoState(a)).src).toMatch(new RegExp(`^${API.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/api/catalog/${s0.media_sha256}\\.mp4$`));
+      const v = await videoState(a);
+      expect(v.cors).toBe('anonymous');
+      expect(v.muted).toBe(true);
+      await expect(a.locator('.po-board-poster, video.po-board-video')).toHaveCount(2);
+      await expect.poll(() => media.length, { message: 'the browser asked the Worker for the film', timeout: 20_000 }).toBeGreaterThan(0);
+      for (const m of media) {
+        expect([200, 206]).toContain(m.status);
+        expect(m.acao).toBe(SITE);
+        expect(m.expose ?? '').toMatch(/Content-Range/);
+      }
+      const sound = a.locator('.po-sound-toggle');
+      await expect(sound).toBeVisible();
+      await expect(sound).toHaveText('Sound off');
+      await sound.click();
+      await expect(sound).toHaveText('Sound on');
+      expect((await videoState(a)).muted).toBe(false);
+    });
+
+    await test.step('a Range read from the page origin works and exposes Content-Range (what a tainted-texture-free <video> needs)', async () => {
+      const got = await a.evaluate(async (sha) => {
+        const r = await fetch(`${(window as unknown as { PIECEOFF_WEB_CONFIG: { api: string } }).PIECEOFF_WEB_CONFIG.api}/api/catalog/${sha}.mp4`, { headers: { range: 'bytes=0-99' }, mode: 'cors' });
+        return { status: r.status, range: r.headers.get('content-range'), accept: r.headers.get('accept-ranges'), len: (await r.arrayBuffer()).byteLength };
+      }, s0.media_sha256);
+      expect(got.status).toBe(206);
+      expect(got.range).toMatch(/^bytes 0-99\/\d+$/);
+      expect(got.accept).toBe('bytes');
+      expect(got.len).toBe(100);
+    });
+
+    await test.step('About shows the credit', async () => {
+      await a.locator('.po-board-about').click();
+      const panel = a.locator('.po-board-credits');
+      await expect(panel).toBeVisible();
+      await expect(panel).toContainText('Credit');
+      await expect(panel).toContainText('Licence');
+      await a.keyboard.press('Escape');
+      await expect(panel).toBeHidden();
+    });
+
+    await test.step('B joins by invite and loads the same film', async () => {
+      await b.goto(`${SITE}/join?c=${s0.invite_code}`);
+      await b.fill('form input[name=name]', 'Bo');
+      await b.locator('form button[type=submit]').click();
+      await boardReady(b);
+      expect((await videoState(b)).src).toContain(`/api/catalog/${s0.media_sha256}.mp4`);
+      expect((await videoState(b)).muted).toBe(true);
+    });
+
+    await test.step('where the browser can decode H.264, both play and stay near the room position', async () => {
+      const canPlay = await a.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"') !== '');
+      test.info().annotations.push({ type: 'h264', description: canPlay ? 'decodable: checked playback' : 'this Chromium cannot decode H.264: network checks only' });
+      if (!canPlay) return;
+      await expect.poll(async () => (await videoState(a)).time, { timeout: 30_000 }).toBeGreaterThan(0.5);
+      await expect.poll(async () => (await videoState(b)).time, { timeout: 30_000 }).toBeGreaterThan(0.5);
+      const [va, vb] = [await videoState(a), await videoState(b)];
+      const d = Math.abs(va.time - vb.time);
+      expect(Math.min(d, va.duration - d), 'the two videos are within 3 s of each other').toBeLessThan(3);
+    });
+
+    await test.step('dragging works while the film plays', async () => {
+      const s = (await snap(b))!;
+      const bId = (await clientId(b))!;
+      const grabbed = await mouseGrab(b, a, s, freePiece(s), bId, '(film room)');
+      expect(grabbed.id).toBeGreaterThanOrEqual(0);
+      await b.mouse.up();
+      await noLease(a, 'film room drag');
     });
     noPageErrors(A, B);
   } finally {

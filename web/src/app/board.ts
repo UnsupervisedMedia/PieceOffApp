@@ -398,9 +398,11 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   let sync = makeSync('loop');
   let aboutPanel: HTMLElement | null = null;
   const closeAbout = () => {
+    const had = aboutPanel !== null;
     aboutPanel?.remove();
     aboutPanel = null;
     aboutBtn.setAttribute('aria-expanded', 'false');
+    if (had) aboutBtn.focus({ preventScroll: true });
   };
   let current: BuiltinAssets | null = null;
   const toggleAbout = () => {
@@ -409,6 +411,7 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
     aboutPanel = creditsPanel(current, closeAbout);
     section.append(aboutPanel);
     aboutBtn.setAttribute('aria-expanded', 'true');
+    aboutPanel.focus({ preventScroll: true });
   };
   const lookup = (sha: string): BuiltinAssets | null => {
     if (deps.media.assets) return deps.media.assets(sha);

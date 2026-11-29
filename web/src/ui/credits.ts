@@ -37,7 +37,7 @@ export function creditsPanel(media: BuiltinAssets, close: () => void): HTMLEleme
   }
   const panel = h(
     'div',
-    { class: 'po-board-credits', role: 'dialog', 'aria-label': 'About this picture' },
+    { class: 'po-board-credits', role: 'dialog', 'aria-label': 'About this picture', tabindex: -1 },
     h('h2', {}, media.title),
     h('dl', {}, ...rows),
     button('Close', close, { class: 'btn' }),

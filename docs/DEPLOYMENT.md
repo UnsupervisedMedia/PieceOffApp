@@ -277,7 +277,7 @@ refused (403) unless their `Origin` is the Worker's own host or listed in
 | Call | Purpose |
 | --- | --- |
 | `GET /health` | Plain-text liveness line. |
-| `GET /api/info` | `{"service":"pieceoff-rooms","protocol":15,"hosted":true,"link_url":…,"share_url":…,"features":["device_keys","lobby"],"uploads":false}`. The axum server answers 404, which is how the app tells them apart. |
+| `GET /api/info` | `{"service":"pieceoff-rooms","protocol":19,"hosted":true,"link_url":…,"share_url":…,"features":["device_keys","lobby"],"uploads":false}`. The axum server answers 404, which is how the app tells them apart. |
 | `POST /api/links` | Body optional `{"device_name": "…"}` (tidied, at most 40 characters). → `{"link_code":"ABCD2345","poll_secret":"<43 b64url>","url":"<link_url>?c=ABCD2345","expires_in":600}`. 429 over `LINK_LIMITER`; 503 past `GLOBAL_LINKS_PER_DAY`. |
 | `OPTIONS /api/links/<code>/approve` | Preflight: 204, `Access-Control-Allow-Origin: <SITE_ORIGIN>`, `-Methods: POST`, `-Headers: x-turnstile-token, content-type`. |
 | `POST /api/links/<code>/approve` | Browser only: `Origin` must be `SITE_ORIGIN`, header `x-turnstile-token` (action `link_device`, hostname `TURNSTILE_HOSTNAME`). → `{"ok":true}`; 404 unknown or expired; 409 already approved; 403 bad origin or token. Every answer carries `Access-Control-Allow-Origin`. |
@@ -330,6 +330,34 @@ Objects live at `room/<room id>/<sha256>` in R2. All parts but the last must be
 the declared part size (R2 needs 5 MiB minimum, up to 10,000 parts). The upload
 token goes only to the host over the socket. The full-file hash is not checked
 by the worker; clients verify it after download.
+
+### Curated catalog (films and HD loops)
+
+Hosted rooms can play a curated list of real videos. Source of truth: the
+committed `catalog/catalog.json`; the Worker's core (`catalog_gen.rs`), the web
+bundle and the bytes in R2 must agree. Endpoints (public, no auth, browser
+origins checked like the rest, `CATALOG_LIMITER` 300 requests per address per
+minute; they pause with `ONLINE_PLAY_ENABLED=0`):
+
+| Call | Purpose |
+| --- | --- |
+| `GET /api/catalog.json` | The core's compiled-in list (`id, sha256, title, kind, duration_ms, width, height, bytes, license, attribution, source_url, tags, puzzle_notes, recommended, mp4, poster`). `ETag`, `max-age=300`. |
+| `GET\|HEAD /api/catalog/<sha256>.mp4` and `.jpg` | The file from R2 `catalog/<sha256>.<ext>`. `Range` answers 206 (416 past the end), `Accept-Ranges: bytes`, `ETag`/`If-None-Match` 304, `Cache-Control: public, max-age=31536000, immutable`, CORS echoing an allowed `Origin` with `Access-Control-Expose-Headers: Content-Range, Accept-Ranges, Content-Length, ETag` and `Cross-Origin-Resource-Policy: cross-origin`. 404 for a hash the core does not list or that is not published yet. |
+
+**Publish a catalog update** (the order matters; every step before the Worker
+deploy is invisible to players):
+
+1. Get the producer's output (`catalog.json`, `<sha256>.mp4`, `<sha256>.jpg`; mp4s H.264 with `-movflags +faststart`, each under 300 MiB).
+2. `scripts/gen-catalog.py --from <DIR>` (validates, rewrites `catalog/catalog.json`, `catalog_gen.rs`, `web/public/catalog.json`). Run `cargo test -p pieceoff-core`, `scripts/worker-test.sh`, `scripts/web-check.sh --e2e`, commit. Bump `PROTOCOL_VERSION` (and regenerate `protocol.gen.ts`) when removing or changing entries that rooms may already hold.
+3. `scripts/publish-catalog.sh --from <DIR>` (dry run: validates hashes, sizes, codec, moov-first, and that the committed catalog equals `<DIR>/catalog.json`), then `scripts/publish-catalog.sh --from <DIR> --apply` (needs `wrangler` logged in with R2 edit). Uploading first is safe: the Worker serves only hashes its core lists, so unlisted files are not reachable.
+4. Deploy the Worker (Workers Builds on push; never `wrangler deploy`). Check `curl -s https://rooms.pieceoff.app/api/info` (protocol), `.../api/catalog.json`, and `curl -sI -H 'Range: bytes=0-99' https://rooms.pieceoff.app/api/catalog/<sha256>.mp4` (206, `Content-Range`, `Accept-Ranges`, `Access-Control-Allow-Origin` with `-H 'Origin: https://pieceoff.app'`).
+5. Cut a web release and have the site vendor it (`play-app.json` `protocol` must equal the Worker's). The site's credits page can read `play-app/credits.json`.
+
+Deploying the Worker before step 3 makes catalog rooms show the poster only (404 for the video) until the files exist.
+The catalog costs Worker requests (one per Range read) and R2 class B reads; R2
+egress is free. The catalog's bytes are not part of the 8 GiB room media
+budget, but they count against the account's 10 GB free R2 storage (a 10-film
+catalog of 100 MB films fits).
 
 ### Web client (browser play on pieceoff.app)
 
