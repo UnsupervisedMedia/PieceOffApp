@@ -1,0 +1,30 @@
+{
+ "id": "loop-inventors-workshop",
+ "still": {
+  "endpoint": "POST /generate",
+  "profile": "quality",
+  "width": 1280,
+  "height": 704,
+  "prompt": "Cluttered inventor's workshop crammed with brass gadgets, gears, clocks, tools on pegboards, glowing glass jars, blueprints, shelves of curious machines, a cat sleeping on a workbench, warm lamps, extremely detailed, photorealistic, sharp focus, wide shot",
+  "media_gen_image_id": "c5ecc62c12ce40c885aa05b6454bb141"
+ },
+ "video": {
+  "endpoint": "POST /video",
+  "mode": "chain",
+  "seconds": 10,
+  "quality": "hd",
+  "hd_long_side": 1280,
+  "hd_fps": 24,
+  "hd_grain": 0.0,
+  "camera": "locked",
+  "segment_prompts": [
+   "lamp light flickering warmly, gears slowly turning, dust motes floating, the cat breathing, static camera",
+   "lamp light flickering warmly, gears slowly turning, dust motes floating, the cat breathing, static camera"
+  ],
+  "negative_prompt": "camera movement, zoom, cut, text, watermark, morphing, distortion",
+  "media_gen_job_id": "d1543120b82344a38cb2f5f84b5e75b3"
+ },
+ "postprocess": "ffmpeg: 2 s tail->head xfade (seamless loop, 10 s -> ~8 s), H.264 High CRF23 720p, no audio",
+ "site": "pieceoff",
+ "client": "tools/media-gen/client/media_gen_client.py"
+}

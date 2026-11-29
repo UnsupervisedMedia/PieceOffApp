@@ -1,0 +1,30 @@
+{
+ "id": "loop-candy-shop",
+ "still": {
+  "endpoint": "POST /generate",
+  "profile": "quality",
+  "width": 1280,
+  "height": 704,
+  "prompt": "Huge old-fashioned candy shop interior, floor to ceiling shelves of glass jars filled with colourful sweets, lollipops, gumballs, chocolate bars, cakes under glass domes, warm lighting, extremely detailed and saturated, photorealistic, sharp focus, wide shot",
+  "media_gen_image_id": "55ad45e9898e4f1881c2942499da5f58"
+ },
+ "video": {
+  "endpoint": "POST /video",
+  "mode": "chain",
+  "seconds": 10,
+  "quality": "hd",
+  "hd_long_side": 1280,
+  "hd_fps": 24,
+  "hd_grain": 0.0,
+  "camera": "locked",
+  "segment_prompts": [
+   "soft sparkles of light on the jars, a few lollipops rotating slowly on a stand, warm light shimmer, static camera",
+   "soft sparkles of light on the jars, a few lollipops rotating slowly on a stand, warm light shimmer, static camera"
+  ],
+  "negative_prompt": "camera movement, zoom, cut, text, watermark, morphing, distortion",
+  "media_gen_job_id": "491e8d40a3714b3993e83799d374fbb1"
+ },
+ "postprocess": "ffmpeg: 2 s tail->head xfade (seamless loop, 10 s -> ~8 s), H.264 High CRF23 720p, no audio",
+ "site": "pieceoff",
+ "client": "tools/media-gen/client/media_gen_client.py"
+}

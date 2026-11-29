@@ -109,6 +109,12 @@ pub fn builtin_media_title(sha256: &str) -> Option<String> {
     pieceoff_core::builtin_media_title(sha256).map(str::to_owned)
 }
 
+/// The curated catalog as the JSON array `GET /api/catalog.json` serves.
+#[wasm_bindgen]
+pub fn curated_catalog_json() -> String {
+    pieceoff_core::curated_catalog_json()
+}
+
 /// Whether a display name may be shown in the public lobby or used in a
 /// listed room.
 #[wasm_bindgen]
@@ -553,6 +559,16 @@ mod tests {
         let (sha256, title) = pieceoff_core::BUILTIN_MEDIA_SHA256[0];
         assert_eq!(builtin_media_title(sha256).as_deref(), Some(title));
         assert_eq!(builtin_media_title("nope"), None);
+        let curated = &pieceoff_core::curated_catalog()[0];
+        assert_eq!(
+            builtin_media_title(curated.sha256).as_deref(),
+            Some(curated.title)
+        );
+        let listed: serde_json::Value = serde_json::from_str(&curated_catalog_json()).unwrap();
+        assert_eq!(
+            listed.as_array().unwrap().len(),
+            pieceoff_core::curated_catalog().len()
+        );
         assert_eq!(protocol_version(), pieceoff_core::PROTOCOL_VERSION);
     }
 

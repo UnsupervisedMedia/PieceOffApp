@@ -5,6 +5,7 @@
 import {
   Room,
   builtin_media_title,
+  curated_catalog_json,
   initSync,
   protocol_version,
   public_name_allowed,
@@ -22,6 +23,9 @@ export const PROTOCOL_VERSION: number = protocol_version();
 export function builtinTitle(sha256: string): string | null {
   return builtin_media_title(sha256) ?? null;
 }
+
+/** The curated catalog (the core's compiled-in list) as JSON array text; served by `GET /api/catalog.json`. */
+export const CATALOG_JSON: string = curated_catalog_json();
 
 /** Whether a display name may be shown in the public lobby (the core's short blocklist). */
 export function publicNameAllowed(name: string): boolean {

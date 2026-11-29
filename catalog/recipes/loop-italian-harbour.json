@@ -1,0 +1,30 @@
+{
+ "id": "loop-italian-harbour",
+ "still": {
+  "endpoint": "POST /generate",
+  "profile": "quality",
+  "width": 1280,
+  "height": 704,
+  "prompt": "Colourful Mediterranean harbour village at midday, pastel houses stacked on a hillside, laundry lines, fishing boats and sailboats in turquoise water, flower balconies, market umbrellas, seagulls, extremely detailed travel photography, sharp focus, wide shot",
+  "media_gen_image_id": "b5e2f2a614eb48e28e144b55587c10a4"
+ },
+ "video": {
+  "endpoint": "POST /video",
+  "mode": "chain",
+  "seconds": 10,
+  "quality": "hd",
+  "hd_long_side": 1280,
+  "hd_fps": 24,
+  "hd_grain": 0.0,
+  "camera": "locked",
+  "segment_prompts": [
+   "boats bobbing gently, water sparkling, flags and laundry fluttering, seagulls gliding, static camera",
+   "boats bobbing gently, water sparkling, flags and laundry fluttering, seagulls gliding, static camera"
+  ],
+  "negative_prompt": "camera movement, zoom, cut, text, watermark, morphing, distortion",
+  "media_gen_job_id": "51308f58175a4a539d9bbc2f58a3b960"
+ },
+ "postprocess": "ffmpeg: 2 s tail->head xfade (seamless loop, 10 s -> ~8 s), H.264 High CRF23 720p, no audio",
+ "site": "pieceoff",
+ "client": "tools/media-gen/client/media_gen_client.py"
+}

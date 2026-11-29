@@ -1,0 +1,30 @@
+{
+ "id": "loop-autumn-stream",
+ "still": {
+  "endpoint": "POST /generate",
+  "profile": "quality",
+  "width": 1280,
+  "height": 704,
+  "prompt": "Autumn forest with a clear stream flowing over mossy rocks, red orange and yellow maple leaves everywhere, fallen leaves floating on water, shafts of golden sunlight through trees, ferns and mushrooms, extremely detailed nature photography, sharp focus, wide shot",
+  "media_gen_image_id": "adc965e8e1354d209925f56313d951e3"
+ },
+ "video": {
+  "endpoint": "POST /video",
+  "mode": "chain",
+  "seconds": 10,
+  "quality": "hd",
+  "hd_long_side": 1280,
+  "hd_fps": 24,
+  "hd_grain": 0.0,
+  "camera": "locked",
+  "segment_prompts": [
+   "stream water flowing, leaves drifting down and floating, light dappling, trees swaying gently, static camera",
+   "stream water flowing, leaves drifting down and floating, light dappling, trees swaying gently, static camera"
+  ],
+  "negative_prompt": "camera movement, zoom, cut, text, watermark, morphing, distortion",
+  "media_gen_job_id": "4775c2d723e240a7bc49870405af4f52"
+ },
+ "postprocess": "ffmpeg: 2 s tail->head xfade (seamless loop, 10 s -> ~8 s), H.264 High CRF23 720p, no audio",
+ "site": "pieceoff",
+ "client": "tools/media-gen/client/media_gen_client.py"
+}

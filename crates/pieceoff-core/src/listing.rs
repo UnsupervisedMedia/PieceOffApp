@@ -1,11 +1,82 @@
-//! Built-in media and public ("listed") rooms (protocol v15).
+//! Built-in and curated media, and public ("listed") rooms (protocol v15, v19).
 //!
-//! Every client ships the same bundled loops, so a queue item whose
-//! fingerprint is one of them is available the moment it is queued: nobody
-//! uploads it and nobody downloads it. A listed room can be found by
-//! strangers, so it may only show built-in media, never a player's upload.
+//! Every client ships the same bundled loops, and the rooms service serves a
+//! curated catalog of films and short HD loops (protocol v19, generated from
+//! `catalog/catalog.json` by `scripts/gen-catalog.py` into `catalog_gen.rs`).
+//! A queue item whose fingerprint is one of either is available the moment it
+//! is queued: nobody uploads it and nobody downloads it from the room. A
+//! listed room can be found by strangers, so it may only show built-in or
+//! curated media, never a player's upload. Curated items carry their own
+//! size and duration here, so the server never trusts a client's numbers.
 
 use crate::{RoomRuntime, RoomSnapshot};
+use serde::Serialize;
+
+#[path = "catalog_gen.rs"]
+mod catalog_gen;
+
+/// What a curated item is: a feature-length-ish film (with sound) or a short
+/// HD loop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CuratedKind {
+    Film,
+    Loop,
+}
+
+/// One entry of the curated catalog. The media file is
+/// `catalog/<sha256>.mp4` and its poster `catalog/<sha256>.jpg` on the rooms
+/// service.
+#[derive(Clone, Debug, Serialize)]
+pub struct CuratedMedia {
+    pub id: &'static str,
+    pub sha256: &'static str,
+    pub title: &'static str,
+    pub kind: CuratedKind,
+    pub duration_ms: u64,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: u64,
+    pub license: &'static str,
+    pub attribution: &'static str,
+    pub source_url: &'static str,
+    pub tags: &'static [&'static str],
+    pub puzzle_notes: &'static str,
+    pub recommended: bool,
+}
+
+/// Extension of every curated media file.
+pub const CURATED_EXTENSION: &str = "mp4";
+
+/// The curated catalog, sorted by title.
+pub fn curated_catalog() -> &'static [CuratedMedia] {
+    catalog_gen::CURATED_MEDIA
+}
+
+/// The curated entry for a fingerprint (case-insensitive hex).
+pub fn curated_media(sha256: &str) -> Option<&'static CuratedMedia> {
+    curated_catalog()
+        .iter()
+        .find(|item| item.sha256.eq_ignore_ascii_case(sha256))
+}
+
+/// The catalog as the JSON array the rooms service publishes
+/// (`GET /api/catalog.json`): the fields of [`CuratedMedia`], plus the file
+/// names derived from the fingerprint.
+pub fn curated_catalog_json() -> String {
+    let list: Vec<serde_json::Value> = curated_catalog()
+        .iter()
+        .map(|item| {
+            let mut value = serde_json::to_value(item).unwrap_or_default();
+            if let Some(map) = value.as_object_mut() {
+                map.insert("mp4".into(), format!("{}.mp4", item.sha256).into());
+                map.insert("poster".into(), format!("{}.jpg", item.sha256).into());
+            }
+            value
+        })
+        .collect();
+    serde_json::to_string(&list).unwrap_or_else(|_| "[]".into())
+}
 
 /// The refusal for non-built-in media in a listed room.
 pub const PUBLIC_ROOMS_BUILTIN_ONLY: &str = "Public rooms use built-in puzzles only";
@@ -49,16 +120,18 @@ pub const BUILTIN_MEDIA_SHA256: &[(&str, &str)] = &[
     ),
 ];
 
-/// The bundled title for a built-in fingerprint (case-insensitive hex), or
+/// The bundled or curated title for a fingerprint (case-insensitive hex), or
 /// `None` for anything else. Lobbies show this, never a client's title.
 pub fn builtin_media_title(sha256: &str) -> Option<&'static str> {
     BUILTIN_MEDIA_SHA256
         .iter()
         .find(|(hash, _)| hash.eq_ignore_ascii_case(sha256))
         .map(|(_, title)| *title)
+        .or_else(|| curated_media(sha256).map(|item| item.title))
 }
 
-/// Whether `sha256` is one of the bundled loops.
+/// Whether `sha256` is one of the bundled loops or a curated catalog item:
+/// media every room may use without an upload and a listed room may show.
 pub fn is_builtin_media(sha256: &str) -> bool {
     builtin_media_title(sha256).is_some()
 }
@@ -147,6 +220,151 @@ mod tests {
             .collect();
         assert_eq!(listed.len(), BUILTIN_MEDIA_SHA256.len(), "duplicate entry");
         assert_eq!(listed, on_disk);
+    }
+
+    fn repo_json(path: &str) -> serde_json::Value {
+        let full = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(path);
+        serde_json::from_slice(&std::fs::read(&full).unwrap_or_else(|e| panic!("{path}: {e}")))
+            .unwrap()
+    }
+
+    /// The generated Rust list, the committed catalog and the web client's
+    /// manifest are one list. Regenerate with `scripts/gen-catalog.py`.
+    #[test]
+    fn curated_list_matches_the_catalog_and_the_web_manifest() {
+        let generated: serde_json::Value = serde_json::from_str(&curated_catalog_json()).unwrap();
+        let committed = repo_json("catalog/catalog.json");
+        let web = repo_json("web/public/catalog.json");
+        assert_eq!(
+            generated, committed,
+            "catalog_gen.rs is stale: run scripts/gen-catalog.py"
+        );
+        assert_eq!(
+            web, committed,
+            "web/public/catalog.json is stale: run scripts/gen-catalog.py"
+        );
+    }
+
+    #[test]
+    fn curated_entries_are_well_formed() {
+        let mut seen = BTreeSet::new();
+        for item in curated_catalog() {
+            assert!(crate::valid_sha256(item.sha256), "{}", item.id);
+            assert_eq!(item.sha256, item.sha256.to_ascii_lowercase());
+            assert!(seen.insert(item.sha256), "duplicate {}", item.id);
+            assert!(!item.title.is_empty() && !item.license.is_empty());
+            assert!(!item.attribution.is_empty() && !item.source_url.is_empty());
+            assert!(item.duration_ms > 0 && item.bytes > 0);
+            assert!(crate::valid_media_dimensions(item.width, item.height));
+            assert!(!BUILTIN_MEDIA_SHA256.iter().any(|(h, _)| *h == item.sha256));
+        }
+        let titles: Vec<_> = curated_catalog()
+            .iter()
+            .map(|i| i.title.to_lowercase())
+            .collect();
+        let mut sorted = titles.clone();
+        sorted.sort();
+        assert_eq!(titles, sorted, "the catalog is sorted by title");
+    }
+
+    #[test]
+    fn curated_media_counts_as_builtin_for_public_rooms() {
+        let item = &curated_catalog()[0];
+        assert!(is_builtin_media(item.sha256));
+        assert!(is_builtin_media(&item.sha256.to_ascii_uppercase()));
+        assert_eq!(builtin_media_title(item.sha256), Some(item.title));
+        assert!(curated_media(&"0".repeat(64)).is_none());
+        let json: serde_json::Value = serde_json::from_str(&curated_catalog_json()).unwrap();
+        assert_eq!(json[0]["mp4"], format!("{}.mp4", item.sha256));
+        assert_eq!(json[0]["poster"], format!("{}.jpg", item.sha256));
+    }
+
+    fn curated_create(listed: bool, width: u32, height: u32) -> ClientMessage {
+        let item = &curated_catalog()[0];
+        let mut message = create(item.sha256, listed);
+        if let ClientMessage::CreateRoom {
+            width: w,
+            height: h,
+            media_extension,
+            duration_ms,
+            ..
+        } = &mut message
+        {
+            *w = width;
+            *h = height;
+            *media_extension = "png".into();
+            *duration_ms = 1;
+        }
+        message
+    }
+
+    #[test]
+    fn a_curated_room_takes_the_catalog_numbers_and_may_be_listed() {
+        let item = &curated_catalog()[0];
+        let (room, _) = RoomRuntime::new_room(
+            "host",
+            curated_create(true, item.width, item.height),
+            "id".into(),
+            "CODE".into(),
+        )
+        .unwrap();
+        let snapshot = room.snapshot.unwrap();
+        assert!(snapshot.listed && snapshot.media_available);
+        assert_eq!(snapshot.media_extension, "mp4");
+        assert_eq!(snapshot.queue[0].duration_ms, item.duration_ms);
+        assert_eq!(snapshot.queue[0].source, crate::MediaSource::Curated);
+        assert!(snapshot.queue[0].available);
+    }
+
+    #[test]
+    fn a_curated_room_with_the_wrong_picture_size_is_refused() {
+        let item = &curated_catalog()[0];
+        let error = RoomRuntime::new_room(
+            "host",
+            curated_create(false, item.width + 1, item.height),
+            "id".into(),
+            "CODE".into(),
+        )
+        .err()
+        .unwrap();
+        assert!(error.contains("catalog"), "{error}");
+    }
+
+    #[test]
+    fn queueing_a_curated_item_uses_the_catalog_numbers() {
+        let (mut room, _) =
+            RoomRuntime::new_room("host", create(builtin(0), true), "id".into(), "CODE".into())
+                .unwrap();
+        let item = &curated_catalog()[0];
+        let mut message = queue_add(item.sha256);
+        if let ClientMessage::QueueAdd {
+            width,
+            height,
+            duration_ms,
+            extension,
+            title,
+            ..
+        } = &mut message
+        {
+            *width = 7;
+            *height = 7;
+            *duration_ms = 3;
+            *extension = "gif".into();
+            *title = "Spoofed".into();
+        }
+        let snapshot = snapshot_of(room.apply("host", message, 0).unwrap().event);
+        let queued = &snapshot.queue[1];
+        assert!(queued.available);
+        assert_eq!(
+            (queued.width, queued.height, queued.duration_ms),
+            (item.width, item.height, item.duration_ms)
+        );
+        assert_eq!(
+            (queued.extension.as_str(), queued.title.as_str()),
+            ("mp4", item.title)
+        );
     }
 
     #[test]
