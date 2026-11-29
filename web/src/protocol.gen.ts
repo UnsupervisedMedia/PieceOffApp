@@ -3,7 +3,7 @@
 //   PIECEOFF_UPDATE_PROTOCOL=1 cargo test -p pieceoff-web-wasm --test protocol_gen
 
 /** The protocol version these types describe. */
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 18;
 
 /**
  * One line of room chat as the server relays it. Kept in the room's memory
@@ -54,7 +54,12 @@ player_key: string,
  * The newest protocol this client speaks (0 from clients before
  * v16); rooms with rotation refuse older ones.
  */
-client_protocol: number, } | { "type": "drag_start", piece_id: number, } | { "type": "drag_start_selection", piece_ids: Array<number>, } | { "type": "move_piece", piece_id: number, x: number, y: number, } | { "type": "drag_end", piece_id: number, x: number, y: number, } | { "type": "move_selection", anchor_piece_id: number, x: number, y: number, } | { "type": "rotate_selection", anchor_piece_id: number, quarter_turns: number, } | { "type": "drag_end_selection", anchor_piece_id: number, x: number, y: number, } | { "type": "set_playback", playing: boolean, position_ms: number, rate: number, loop_start_ms: number, loop_end_ms: number, } | { "type": "restart_puzzle" } | { "type": "rearrange_tray", arrangement: TrayArrangement, } | { "type": "queue_add", sha256: string, extension: string, title: string, width: number, height: number, duration_ms: number, } | { "type": "queue_remove", index: number, } | { "type": "queue_move", from: number, to: number, } | { "type": "select_item", index: number, } | { "type": "next_item" } | { "type": "prev_item" } | { "type": "set_repeat", mode: RepeatMode, } | { "type": "set_video_lock", locked: boolean, } | { "type": "set_listed", listed: boolean, } | { "type": "set_chat_enabled", enabled: boolean, } | { "type": "kick_player", name: string, } | { "type": "cursor", x: number, y: number, } | { "type": "cursor_hidden" } | { "type": "chat", text: string, } | { "type": "ping", x: number, y: number, } | { "type": "create_holder", x: number, y: number, width: number, height: number, label: string, } | { "type": "update_holder", holder_id: number, x: number, y: number, width: number, height: number, label: string, } | { "type": "delete_holder", holder_id: number, } | { "type": "request_timelapse" } | { "type": "release_name", name: string, };
+client_protocol: number, } | { "type": "drag_start", piece_id: number, } | { "type": "drag_start_selection", piece_ids: Array<number>, } | { "type": "move_piece", piece_id: number, x: number, y: number, } | { "type": "drag_end", piece_id: number, x: number, y: number, } | { "type": "move_selection", anchor_piece_id: number, x: number, y: number, } | { "type": "release_to_still", index: number, sha256: string, extension: string, width: number, height: number,
+/**
+ * Released by the host's cleanup timer (protocol v18); the room then
+ * refuses a restart, since the video it would replay is gone.
+ */
+automatic: boolean, } | { "type": "restore_video", index: number, sha256: string, extension: string, width: number, height: number, duration_ms: number, } | { "type": "rotate_selection", anchor_piece_id: number, quarter_turns: number, } | { "type": "drag_end_selection", anchor_piece_id: number, x: number, y: number, } | { "type": "set_playback", playing: boolean, position_ms: number, rate: number, loop_start_ms: number, loop_end_ms: number, } | { "type": "restart_puzzle" } | { "type": "rearrange_tray", arrangement: TrayArrangement, } | { "type": "queue_add", sha256: string, extension: string, title: string, width: number, height: number, duration_ms: number, } | { "type": "queue_remove", index: number, } | { "type": "queue_move", from: number, to: number, } | { "type": "select_item", index: number, } | { "type": "next_item" } | { "type": "prev_item" } | { "type": "set_repeat", mode: RepeatMode, } | { "type": "set_video_lock", locked: boolean, } | { "type": "set_listed", listed: boolean, } | { "type": "set_chat_enabled", enabled: boolean, } | { "type": "kick_player", name: string, } | { "type": "cursor", x: number, y: number, } | { "type": "cursor_hidden" } | { "type": "chat", text: string, } | { "type": "ping", x: number, y: number, } | { "type": "create_holder", x: number, y: number, width: number, height: number, label: string, } | { "type": "update_holder", holder_id: number, x: number, y: number, width: number, height: number, label: string, } | { "type": "delete_holder", holder_id: number, } | { "type": "request_timelapse" } | { "type": "release_name", name: string, };
 
 /**
  * How a puzzle's picture is cut into pieces. Older rooms and packages have
@@ -80,7 +85,33 @@ export type MediaItem = { sha256: string, extension: string, title: string, widt
 /**
  * Last position, loop in and loop out while this item was current.
  */
-position_ms: number, loop_start_ms: number, loop_end_ms: number, };
+position_ms: number, loop_start_ms: number, loop_end_ms: number,
+/**
+ * Once a finished video has been released to a still (protocol v17): the
+ * hash of the original video, kept so only that same video can be put
+ * back. Empty while the item is the video itself.
+ */
+seed_sha256: string,
+/**
+ * The completion still this item now shows (it equals `sha256` once
+ * released). Empty before release.
+ */
+still_sha256: string,
+/**
+ * Who made the item; empty for guest rooms (reserved for accounts).
+ */
+owner: string, source: MediaSource,
+/**
+ * The video was released by the host's timer, not by a person (protocol
+ * v18): the room cannot replay it and must start a new game.
+ */
+auto_released: boolean, };
+
+/**
+ * Where a queue item came from (protocol v17). Reserved for accounts and a
+ * catalog; today rooms only ever hold host uploads and built-in loops.
+ */
+export type MediaSource = "host_upload" | "user_published" | "curated";
 
 export type Piece = { id: number, group_id: number, row: number, column: number,
 /**
@@ -258,6 +289,8 @@ export const CLIENT_MESSAGE_TYPES = [
   "move_piece",
   "drag_end",
   "move_selection",
+  "release_to_still",
+  "restore_video",
   "rotate_selection",
   "drag_end_selection",
   "set_playback",

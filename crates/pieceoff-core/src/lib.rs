@@ -170,6 +170,7 @@ impl Default for PlaybackState {
 /// Where a queue item came from (protocol v17). Reserved for accounts and a
 /// catalog; today rooms only ever hold host uploads and built-in loops.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum MediaSource {
     #[default]
