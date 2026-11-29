@@ -3,7 +3,7 @@
 //   PIECEOFF_UPDATE_PROTOCOL=1 cargo test -p pieceoff-web-wasm --test protocol_gen
 
 /** The protocol version these types describe. */
-export const PROTOCOL_VERSION = 18;
+export const PROTOCOL_VERSION = 19;
 
 /**
  * One line of room chat as the server relays it. Kept in the room's memory

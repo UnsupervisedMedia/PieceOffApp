@@ -11,7 +11,8 @@ mod moderation;
 mod relay;
 pub use apply::ApplyOutcome;
 pub use listing::{
-    BUILTIN_MEDIA_SHA256, PUBLIC_ROOMS_BUILTIN_ONLY, builtin_media_title, is_builtin_media,
+    BUILTIN_MEDIA_SHA256, CURATED_EXTENSION, CuratedKind, CuratedMedia, PUBLIC_ROOMS_BUILTIN_ONLY,
+    builtin_media_title, curated_catalog, curated_catalog_json, curated_media, is_builtin_media,
 };
 pub use membership::{JoinOutcome, LeaveOutcome, MAX_PLAYERS, UploadAssignment};
 pub use moderation::{
@@ -40,7 +41,7 @@ pub use timelapse::{
     MAX_ROOM_SPECTATORS, MAX_TIMELAPSE_POSITIONS, StoredRoom, Timelapse, TimelapseFrame,
 };
 
-pub const PROTOCOL_VERSION: u16 = 18;
+pub const PROTOCOL_VERSION: u16 = 19;
 /// The most pieces one room may hold, and the most rows or columns.
 pub const MAX_PIECES: u32 = 1000;
 pub const MAX_GRID_SIDE: u16 = 50;
@@ -2155,6 +2156,14 @@ impl RoomRuntime {
         }
         // Every client has the built-in loops, so they never wait on an upload.
         item.available = is_builtin_media(&item.sha256);
+        // A curated item's size, length and file type are the catalog's.
+        if let Some(curated) = curated_media(&item.sha256) {
+            item.width = curated.width;
+            item.height = curated.height;
+            item.duration_ms = curated.duration_ms;
+            item.extension = CURATED_EXTENSION.into();
+            item.title = curated.title.into();
+        }
         item.position_ms = 0;
         item.loop_start_ms = 0;
         item.loop_end_ms = 0;

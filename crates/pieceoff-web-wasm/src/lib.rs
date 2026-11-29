@@ -35,6 +35,14 @@ pub fn builtin_media_json_js() -> String {
     builtin_media_json()
 }
 
+/// The curated catalog (films and HD loops the rooms service serves) as the
+/// JSON array `GET /api/catalog.json` returns: the offline fallback and the
+/// source of the room credits.
+#[wasm_bindgen(js_name = curated_catalog_json)]
+pub fn curated_catalog_json_js() -> String {
+    pieceoff_core::curated_catalog_json()
+}
+
 /// Plain-Rust outline data: one contour per piece, flattened.
 #[derive(Debug, Default, PartialEq)]
 struct OutlineData {
@@ -363,6 +371,18 @@ mod tests {
         let (sha, title) = pieceoff_core::BUILTIN_MEDIA_SHA256[0];
         assert_eq!(list[0]["sha256"], sha);
         assert_eq!(list[0]["title"], title);
+    }
+
+    #[test]
+    fn curated_json_is_the_core_catalog() {
+        let v: serde_json::Value = serde_json::from_str(&curated_catalog_json_js()).unwrap();
+        let list = v.as_array().unwrap();
+        assert_eq!(list.len(), pieceoff_core::curated_catalog().len());
+        assert_eq!(
+            list[0]["sha256"],
+            pieceoff_core::curated_catalog()[0].sha256
+        );
+        assert!(list[0]["tags"].is_array());
     }
 
     #[test]

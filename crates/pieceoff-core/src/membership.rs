@@ -75,7 +75,17 @@ impl RoomRuntime {
             return Err(crate::PUBLIC_NAME_REFUSED.into());
         }
         let clean_title = clean_title(&title);
-        let clean_extension = clean_media_extension(&media_extension)?;
+        let mut clean_extension = clean_media_extension(&media_extension)?;
+        let mut duration_ms = duration_ms;
+        if let Some(curated) = crate::curated_media(&media_sha256) {
+            // The picture's shape sets the board, so it must be the catalog's;
+            // the file type and length are the catalog's too.
+            if width != curated.width || height != curated.height {
+                return Err("That puzzle's size does not match the catalog".into());
+            }
+            clean_extension = crate::CURATED_EXTENSION.into();
+            duration_ms = curated.duration_ms;
+        }
         let snapshot = if let Some(initial) = initial_snapshot {
             let initial = *initial;
             if initial.title != clean_title
