@@ -375,7 +375,7 @@ describe('toolbar', () => {
     const s = setup({
       host: true,
       snap: {
-        queue: [{ sha256: BUILTIN_MEDIA[0]!.sha256, extension: 'mp4', title: 't', width: 1, height: 1, duration_ms: 10_000, available: true, position_ms: 0, loop_start_ms: 0, loop_end_ms: 0 }],
+        queue: [{ sha256: BUILTIN_MEDIA[0]!.sha256, extension: 'mp4', title: 't', width: 1, height: 1, duration_ms: 10_000, available: true, position_ms: 0, loop_start_ms: 0, loop_end_ms: 0, seed_sha256: '', still_sha256: '', owner: '', source: 'host_upload', auto_released: false }],
         playback: { playing: true, position_ms: 1000, rate: 1, loop_start_ms: 0, loop_end_ms: 0, changed_at_ms: 0 },
       },
       welcomeOver: { server_now_ms: 2500 },

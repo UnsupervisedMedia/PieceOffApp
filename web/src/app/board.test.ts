@@ -643,8 +643,8 @@ describe('board', () => {
     const s = setup({
       snap: {
         queue: [
-          { sha256: BUILTIN_MEDIA[0]!.sha256, extension: 'mp4', title: 'a', width: 480, height: 320, duration_ms: 8000, available: true, position_ms: 0, loop_start_ms: 0, loop_end_ms: 0 },
-          { sha256: second.sha256, extension: 'mp4', title: 'b', width: 480, height: 320, duration_ms: 8000, available: true, position_ms: 0, loop_start_ms: 0, loop_end_ms: 0 },
+          { sha256: BUILTIN_MEDIA[0]!.sha256, extension: 'mp4', title: 'a', width: 480, height: 320, duration_ms: 8000, available: true, position_ms: 0, loop_start_ms: 0, loop_end_ms: 0, seed_sha256: '', still_sha256: '', owner: '', source: 'host_upload', auto_released: false },
+          { sha256: second.sha256, extension: 'mp4', title: 'b', width: 480, height: 320, duration_ms: 8000, available: true, position_ms: 0, loop_start_ms: 0, loop_end_ms: 0, seed_sha256: '', still_sha256: '', owner: '', source: 'host_upload', auto_released: false },
         ],
         current: 1,
       },

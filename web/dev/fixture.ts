@@ -99,6 +99,7 @@ export function devSnapshot(o: DevSnapshotOpts): RoomSnapshot {
         position_ms: 0,
         loop_start_ms: 0,
         loop_end_ms: 0,
+        seed_sha256: '', still_sha256: '', owner: '', source: 'host_upload', auto_released: false,
       },
     ],
     current: 0,
