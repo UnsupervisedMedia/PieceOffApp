@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // Runs a local `wrangler dev` configured like production PieceOff Online
 // (uploads off, Turnstile required, site origin https://pieceoff.app) but
 // with a loopback Turnstile stand-in, for the desktop app's online e2e test
@@ -36,7 +37,12 @@ process.on("SIGINT", () => stop(0));
 try {
   // The smallest few catalog files (committed fixtures, else the producer's out/) so a
   // browser can stream a film from local R2.
-  await seedCatalog(dir, catalogEntriesOnDisk().slice(0, 3));
+  const onDisk = catalogEntriesOnDisk();
+  // The create form lists films in catalog order and the test picks the first card.
+  const order = JSON.parse(readFileSync(new URL("../../catalog/catalog.json", import.meta.url), "utf8"));
+  const firstFilm = order.filter((e) => e.kind === "film").map((e) => onDisk.find((d) => d.sha256 === e.sha256)).find(Boolean);
+  // The smallest few, plus the first film (the film room test streams one).
+  await seedCatalog(dir, [...new Set([...onDisk.slice(0, 3), firstFilm].filter(Boolean))]);
   server = await startServer(port, dir, {
     // Production settings (vars and defaults), except the Turnstile endpoint.
     FLUSH_MS: 5000,

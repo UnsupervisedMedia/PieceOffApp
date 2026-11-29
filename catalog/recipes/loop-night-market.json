@@ -1,0 +1,30 @@
+{
+ "id": "loop-night-market",
+ "still": {
+  "endpoint": "POST /generate",
+  "profile": "quality",
+  "width": 1280,
+  "height": 704,
+  "prompt": "Bustling Asian night market street, dozens of colourful paper lanterns overhead, food stalls piled with fruit, dumplings and skewers, steam rising, crowds of people in varied clothes, neon signs, dense warm and cool lighting, rich detail everywhere, photorealistic, sharp focus, wide shot",
+  "media_gen_image_id": "0b18499580bd4155b7138a6f88b73fc1"
+ },
+ "video": {
+  "endpoint": "POST /video",
+  "mode": "chain",
+  "seconds": 10,
+  "quality": "hd",
+  "hd_long_side": 1280,
+  "hd_fps": 24,
+  "hd_grain": 0.0,
+  "camera": "locked",
+  "segment_prompts": [
+   "gentle steam rising from stalls, lanterns swaying slightly, people moving slowly through the crowd, subtle flicker of neon, static camera",
+   "gentle steam rising from stalls, lanterns swaying slightly, people moving slowly through the crowd, subtle flicker of neon, static camera"
+  ],
+  "negative_prompt": "camera movement, zoom, cut, text, watermark, morphing, distortion",
+  "media_gen_job_id": "48acd16baaf242198cd9f9b645ca4762"
+ },
+ "postprocess": "ffmpeg: 2 s tail->head xfade (seamless loop, 10 s -> ~8 s), H.264 High CRF23 720p, no audio",
+ "site": "pieceoff",
+ "client": "tools/media-gen/client/media_gen_client.py"
+}

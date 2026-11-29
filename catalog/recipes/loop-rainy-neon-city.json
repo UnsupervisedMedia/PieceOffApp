@@ -1,0 +1,30 @@
+{
+ "id": "loop-rainy-neon-city",
+ "still": {
+  "endpoint": "POST /generate",
+  "profile": "quality",
+  "width": 1280,
+  "height": 704,
+  "prompt": "Rainy cyberpunk city street at night, dense neon signs in pink cyan and orange, wet reflective pavement, crowds with umbrellas, tall buildings with lit windows, food carts, hanging cables, extremely detailed, cinematic photorealistic, sharp focus",
+  "media_gen_image_id": "d80d153f733b44519d4b877168756c4b"
+ },
+ "video": {
+  "endpoint": "POST /video",
+  "mode": "chain",
+  "seconds": 10,
+  "quality": "hd",
+  "hd_long_side": 1280,
+  "hd_fps": 24,
+  "hd_grain": 0.0,
+  "camera": "locked",
+  "segment_prompts": [
+   "rain falling, reflections rippling in puddles, umbrella-carrying pedestrians walking slowly, neon signs flickering softly, static camera",
+   "rain falling, reflections rippling in puddles, umbrella-carrying pedestrians walking slowly, neon signs flickering softly, static camera"
+  ],
+  "negative_prompt": "camera movement, zoom, cut, text, watermark, morphing, distortion",
+  "media_gen_job_id": "bd39a8954be74c83883518c60ce52204"
+ },
+ "postprocess": "ffmpeg: 2 s tail->head xfade (seamless loop, 10 s -> ~8 s), H.264 High CRF23 720p, no audio",
+ "site": "pieceoff",
+ "client": "tools/media-gen/client/media_gen_client.py"
+}

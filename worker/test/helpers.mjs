@@ -29,7 +29,7 @@ export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const REPO = path.resolve(WORKER_DIR, "..");
 export const CATALOG_FILE_DIRS = [
   path.join(REPO, "catalog", "fixtures"),
-  process.env.PIECEOFF_CATALOG_OUT || "/mnt/encrypted/projects/pieceoff-catalog/out",
+  process.env.PIECEOFF_CATALOG_OUT || "/mnt/encrypted/projects/pieceoff-catalog/ship",
 ];
 
 /** The committed catalog entries whose bytes are on disk, smallest first, with their file paths. */

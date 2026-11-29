@@ -1,0 +1,30 @@
+{
+ "id": "loop-coral-reef",
+ "still": {
+  "endpoint": "POST /generate",
+  "profile": "quality",
+  "width": 1280,
+  "height": 704,
+  "prompt": "Vibrant tropical coral reef teeming with life, schools of colourful fish, clownfish in anemones, purple and orange corals, sea turtle, sunbeams from the surface, crystal blue water, extremely detailed underwater photography, sharp focus, wide shot",
+  "media_gen_image_id": "d3ca69e16703471b89c1250b9871b719"
+ },
+ "video": {
+  "endpoint": "POST /video",
+  "mode": "chain",
+  "seconds": 10,
+  "quality": "hd",
+  "hd_long_side": 1280,
+  "hd_fps": 24,
+  "hd_grain": 0.0,
+  "camera": "locked",
+  "segment_prompts": [
+   "fish swimming gently, anemone tentacles waving, sunbeams shimmering, drifting particles, static camera",
+   "fish swimming gently, anemone tentacles waving, sunbeams shimmering, drifting particles, static camera"
+  ],
+  "negative_prompt": "camera movement, zoom, cut, text, watermark, morphing, distortion",
+  "media_gen_job_id": "611530a56c9e47f195c541fb28a96a74"
+ },
+ "postprocess": "ffmpeg: 2 s tail->head xfade (seamless loop, 10 s -> ~8 s), H.264 High CRF23 720p, no audio",
+ "site": "pieceoff",
+ "client": "tools/media-gen/client/media_gen_client.py"
+}
