@@ -1,6 +1,7 @@
-import { UPLOADS_OFF_ERROR, builtinTitle, createRoomMedia, uploadsEnabled } from "./core.ts";
+import { CATALOG_JSON, UPLOADS_OFF_ERROR, builtinTitle, createRoomMedia, uploadsEnabled } from "./core.ts";
 import type { Env } from "./env";
 import { CODE_RE, DEFAULT_SITE_ORIGIN, bearer, json, newCode, sha256Hex, siteCors } from "./http.ts";
+import { handleCatalog, isCatalogPath } from "./catalog.ts";
 import { LobbyDO } from "./lobby";
 import { handleMedia } from "./media";
 import {
@@ -182,6 +183,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
   }
   if (path === "/api/lobby" && request.method === "GET") return getLobby(request, env);
+  if (isCatalogPath(path)) return handleCatalog(request, env, { catalogJson: CATALOG_JSON, key: clientIp(request) });
   if (path === "/api/rooms" && request.method === "POST") return withSiteCors(await createRoom(request, env), request, env);
 
   const approve = path.match(/^\/api\/links\/([^/]+)\/approve$/);

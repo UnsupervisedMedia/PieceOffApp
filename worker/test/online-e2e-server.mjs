@@ -10,7 +10,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fakeTurnstile, freePort, startServer } from "./helpers.mjs";
+import { catalogEntriesOnDisk, fakeTurnstile, freePort, seedCatalog, startServer } from "./helpers.mjs";
 
 const out = process.argv[2];
 if (!out) {
@@ -34,6 +34,9 @@ async function stop(code) {
 process.on("SIGTERM", () => stop(0));
 process.on("SIGINT", () => stop(0));
 try {
+  // The smallest few catalog files (committed fixtures, else the producer's out/) so a
+  // browser can stream a film from local R2.
+  await seedCatalog(dir, catalogEntriesOnDisk().slice(0, 3));
   server = await startServer(port, dir, {
     // Production settings (vars and defaults), except the Turnstile endpoint.
     FLUSH_MS: 5000,

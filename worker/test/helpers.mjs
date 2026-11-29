@@ -1,6 +1,7 @@
 // Shared helpers for the worker integration tests (local `wrangler dev`).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import http from "node:http";
 import net from "node:net";
@@ -23,6 +24,41 @@ export function freePort() {
 }
 
 export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Where catalog fixture bytes live: the repo's committed fixtures, then the catalog producer's output. */
+const REPO = path.resolve(WORKER_DIR, "..");
+export const CATALOG_FILE_DIRS = [
+  path.join(REPO, "catalog", "fixtures"),
+  process.env.PIECEOFF_CATALOG_OUT || "/mnt/encrypted/projects/pieceoff-catalog/out",
+];
+
+/** The committed catalog entries whose bytes are on disk, smallest first, with their file paths. */
+export function catalogEntriesOnDisk() {
+  const entries = JSON.parse(readFileSync(path.join(REPO, "catalog", "catalog.json"), "utf8"));
+  const found = [];
+  for (const entry of entries) {
+    const dir = CATALOG_FILE_DIRS.find((d) => existsSync(path.join(d, entry.mp4)) && existsSync(path.join(d, entry.poster)));
+    if (dir) found.push({ ...entry, mp4Path: path.join(dir, entry.mp4), posterPath: path.join(dir, entry.poster) });
+  }
+  return found.sort((a, b) => a.bytes - b.bytes);
+}
+
+/** Put catalog files into the local R2 that `startServer(.., persistDir)` will use (wrangler r2 object put --local). */
+export async function seedCatalog(persistDir, entries) {
+  const put = (key, file, type) =>
+    new Promise((resolve, reject) => {
+      const child = spawn(
+        "npx",
+        ["wrangler", "r2", "object", "put", `pieceoff-media/${key}`, "--file", file, "--content-type", type, "--local", "--persist-to", persistDir],
+        { cwd: WORKER_DIR, stdio: process.env.DEBUG_WRANGLER ? "inherit" : "ignore", env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" } },
+      );
+      child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`wrangler r2 put ${key} exited ${code}`))));
+    });
+  for (const entry of entries) {
+    await put(`catalog/${entry.mp4}`, entry.mp4Path, "video/mp4");
+    await put(`catalog/${entry.poster}`, entry.posterPath, "image/jpeg");
+  }
+}
 
 export async function startServer(port, persistDir, vars = {}) {
   const varArgs = Object.entries({ FLUSH_MS: 500, DEV_ALLOW_UNVERIFIED_CREATE: 1, MEDIA_UPLOADS_ENABLED: 1, LOBBY_CACHE_SECONDS: 0, ...vars }).flatMap(([k, v]) => ["--var", `${k}:${v}`]);

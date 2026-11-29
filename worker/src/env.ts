@@ -12,6 +12,8 @@ export interface Env {
   LOBBY: DurableObjectNamespace<LobbyDO>;
   /** Device link requests per address per minute (also approvals and admin calls, keyed apart). */
   LINK_LIMITER: RateLimit;
+  /** Catalog file and manifest requests per address per minute (streaming a film is many Range requests). */
+  CATALOG_LIMITER: RateLimit;
   /** Lobby reads per address per minute (also link polls, keyed apart). */
   LOBBY_LIMITER: RateLimit;
   /** Where players approve a device link (`?c=CODE` is appended). */
@@ -68,7 +70,7 @@ export interface Env {
   PREJOIN_MS?: string;
   /** Test hook: "1" makes the first room deletion fail once (needs the dev bypass on). */
   FAIL_R2_DELETE_ONCE?: string;
-  /** Room media, keyed room/<room id>/<sha256>. */
+  /** Room media, keyed room/<room id>/<sha256>; the curated catalog, keyed catalog/<sha256>.mp4|.jpg. */
   MEDIA: R2Bucket;
   /** Longest a changed room waits before writing to storage (default 5000). */
   FLUSH_MS?: string;
