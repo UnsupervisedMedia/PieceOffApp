@@ -458,8 +458,60 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
 
   // ---- solve clock ----
   const clock = new SolveClock(state, timers);
+  // ---- solved: the clock stays as "Solved", and the moment it completes a card says so ----
+  const solved = h('div', { class: 'po-solved', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'po-solved-title' });
+  solved.hidden = true;
+  section.append(solved);
+  // null until the first real reading, so joining a room that is already finished
+  // shows the "Solved" clock but does not throw a party for something that happened earlier.
+  let wasFinished: boolean | null = null;
+  const hideSolved = () => {
+    solved.hidden = true;
+  };
+  const showSolved = (text: string) => {
+    const players = [...(state.snapshot()?.stats.players ?? [])].sort((a, b) => b.pieces - a.pieces || a.name.localeCompare(b.name));
+    const confetti = h('div', { class: 'po-confetti', 'aria-hidden': 'true' });
+    for (let i = 0; i < 36; i++) {
+      const bit = h('span', { class: `po-confetti-bit po-confetti-bit--${i % 5}` });
+      bit.style.setProperty('--x', `${((i * 37) % 100) + 0.5}%`);
+      bit.style.setProperty('--d', `${(i % 9) * 0.12}s`);
+      bit.style.setProperty('--r', `${(i * 47) % 360}deg`);
+      confetti.append(bit);
+    }
+    const credits = players.length
+      ? h(
+          'ul',
+          { class: 'po-solved-credits' },
+          ...players.map((pl) => h('li', {}, h('span', { class: 'po-solved-name' }, pl.name), h('span', { class: 'po-solved-n' }, `${pl.pieces} piece${pl.pieces === 1 ? '' : 's'}`))),
+        )
+      : null;
+    const keep = button('Admire it', hideSolved, { class: 'btn btn--primary btn--big', 'data-act': 'solved-dismiss' });
+    solved.replaceChildren(
+      confetti,
+      h(
+        'div',
+        { class: 'po-solved-card' },
+        h('h2', { id: 'po-solved-title', tabindex: '-1' }, 'Puzzle complete!'),
+        h('p', { class: 'po-solved-time' }, `Solved in ${text}`),
+        credits,
+        h('div', { class: 'po-solved-actions' }, keep, deps.leave ? button('Leave', () => deps.leave!(), { class: 'btn' }) : null),
+      ),
+    );
+    solved.hidden = false;
+    keep.focus();
+  };
+  solved.addEventListener('keydown', (e) => {
+    if ((e as KeyboardEvent).key === 'Escape') hideSolved();
+  });
   clock.onTick((r) => {
-    clockEl.textContent = r.text;
+    const snap = state.snapshot();
+    const finished = snap ? snap.stats.finished : false;
+    clockEl.textContent = finished ? `\u2713 ${r.text}` : r.text;
+    clockEl.classList.toggle('is-solved', finished);
+    if (!snap) return;
+    if (finished && wasFinished === false) showSolved(r.text);
+    if (!finished) hideSolved();
+    wasFinished = finished;
   });
   const restartClock = () => clock.restart();
 
