@@ -632,10 +632,53 @@ describe('board', () => {
     expect(el.textContent).toBe('1:06');
     // Stopped: the clock holds still.
     s.receive({ type: 'pieces_changed', revision: 9, pieces: [], stats: { elapsed_ms: 70_000, running_since_ms: null, started: true, finished: true, players: [] } });
-    expect(el.textContent).toBe('1:10');
+    expect(el.textContent).toBe('\u2713 1:10');
     s.c.advance(5000);
-    expect(el.textContent).toBe('1:10');
+    expect(el.textContent).toBe('\u2713 1:10');
     expect(formatClock(3_725_000)).toBe('1:02:05');
+  });
+
+  it('finishing_the_puzzle_shows_a_congratulations_card_with_credits', () => {
+    const s = setup({
+      welcomeOver: { server_now_ms: 1_000_000 },
+      snap: { stats: { elapsed_ms: 60_000, running_since_ms: 1_000_000 - 5_000, started: true, finished: false, players: [] } },
+    });
+    const card = s.root.querySelector<HTMLElement>('.po-solved')!;
+    expect(card.hidden).toBe(true);
+    s.receive({
+      type: 'pieces_changed',
+      revision: 9,
+      pieces: [],
+      stats: { elapsed_ms: 70_000, running_since_ms: null, started: true, finished: true, players: [{ name: 'Ada', pieces: 3 }, { name: 'Bo', pieces: 7 }] },
+    });
+    expect(card.hidden).toBe(false);
+    expect(card.textContent).toContain('Puzzle complete!');
+    expect(card.textContent).toContain('Solved in 1:10');
+    expect(card.textContent!.indexOf('Bo')).toBeLessThan(card.textContent!.indexOf('Ada'));
+    expect(s.root.querySelector('.po-board-clock')!.classList.contains('is-solved')).toBe(true);
+    // Dismissed, and it stays dismissed on later updates.
+    card.querySelector<HTMLButtonElement>('[data-act="solved-dismiss"]')!.click();
+    expect(card.hidden).toBe(true);
+    s.receive({ type: 'pieces_changed', revision: 10, pieces: [], stats: { elapsed_ms: 70_000, running_since_ms: null, started: true, finished: true, players: [] } });
+    expect(card.hidden).toBe(true);
+  });
+
+  it('joining_an_already_finished_room_shows_solved_but_no_card', () => {
+    const s = setup({ snap: { stats: { elapsed_ms: 90_000, running_since_ms: null, started: true, finished: true, players: [] } } });
+    expect(s.root.querySelector<HTMLElement>('.po-solved')!.hidden).toBe(true);
+    expect(s.root.querySelector('.po-board-clock')!.textContent).toBe('\u2713 1:30');
+  });
+
+  it('restarting_hides_the_card_and_a_second_finish_shows_it_again', () => {
+    const s = setup({ snap: { stats: { elapsed_ms: 0, running_since_ms: 1, started: true, finished: false, players: [] } } });
+    const card = s.root.querySelector<HTMLElement>('.po-solved')!;
+    const fin = (finished: boolean) => ({ elapsed_ms: 5000, running_since_ms: null, started: true, finished, players: [] });
+    s.receive({ type: 'pieces_changed', revision: 2, pieces: [], stats: fin(true) });
+    expect(card.hidden).toBe(false);
+    s.receive({ type: 'pieces_changed', revision: 3, pieces: [], stats: fin(false) });
+    expect(card.hidden).toBe(true);
+    s.receive({ type: 'pieces_changed', revision: 4, pieces: [], stats: fin(true) });
+    expect(card.hidden).toBe(false);
   });
 
   it('media_is_the_current_items_builtin_loop_with_poster', () => {

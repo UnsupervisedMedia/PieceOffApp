@@ -886,3 +886,120 @@ body {
   color: inherit;
   text-decoration: underline;
 }
+
+/* ---- solved: the card that says the puzzle is done ---- */
+.po-board-clock.is-solved {
+  color: #7dffb0;
+  font-weight: 700;
+}
+.po-solved {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(10, 12, 16, 0.55);
+  overflow: hidden;
+}
+.po-solved[hidden] {
+  display: none;
+}
+.po-solved-card {
+  position: relative;
+  z-index: 1;
+  width: min(26rem, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 1.25rem 1.25rem 1rem;
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: center;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  animation: po-solved-pop 0.45s cubic-bezier(0.2, 1.3, 0.3, 1) both;
+}
+.po-solved-card h2 {
+  font-size: 1.7rem;
+  line-height: 1.1;
+  margin: 0 0 0.35rem;
+  color: var(--accent);
+}
+.po-solved-time {
+  margin: 0 0 0.75rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.po-solved-credits {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+  text-align: left;
+  color: var(--muted);
+}
+.po-solved-credits li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.po-solved-name {
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.po-solved-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  justify-content: center;
+}
+.po-confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.po-confetti-bit {
+  position: absolute;
+  top: -12px;
+  left: var(--x);
+  width: 9px;
+  height: 14px;
+  background: #f2b33d;
+  transform: rotate(var(--r));
+  animation: po-confetti-fall 2.6s var(--d) ease-in both;
+}
+.po-confetti-bit--1 {
+  background: #ff2e7e;
+}
+.po-confetti-bit--2 {
+  background: #ffe600;
+}
+.po-confetti-bit--3 {
+  background: #4ad2ff;
+}
+.po-confetti-bit--4 {
+  background: #7dffb0;
+}
+@keyframes po-solved-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85) translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes po-confetti-fall {
+  to {
+    transform: translateY(110vh) rotate(calc(var(--r) + 540deg));
+    opacity: 0.9;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .po-confetti {
+    display: none;
+  }
+}
