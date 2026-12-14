@@ -10,7 +10,7 @@ export class Camera {
   constructor(
     public viewW: number,
     public viewH: number,
-  ) {}
+  ) { }
 
   /** New view size; keeps the table point under the view centre fixed. */
   resize(viewW: number, viewH: number): void {
@@ -36,7 +36,7 @@ export class Camera {
 
   /** Zoom by `factor` about screen point (sx, sy), which stays put. */
   zoomAt(sx: number, sy: number, factor: number): void {
-    if (!(factor > 0) || !Number.isFinite(factor)) return;
+    if (!(factor > 0) || !Number.isFinite(factor)) { return; }
     const [tx, ty] = this.toTable(sx, sy);
     this.scale = Math.min(this.maxScale, Math.max(this.minScale, this.scale * factor));
     this.ox = sx - tx * this.scale;
@@ -45,7 +45,7 @@ export class Camera {
 
   /** Show the table rectangle (minX, minY, tableW, tableH) whole and centred. */
   fit(tableW: number, tableH: number, minX = 0, minY = 0): void {
-    if (tableW <= 0 || tableH <= 0) return;
+    if (tableW <= 0 || tableH <= 0) { return; }
     this.scale = Math.min(this.viewW / tableW, this.viewH / tableH);
     this.ox = this.viewW / 2 - (minX + tableW / 2) * this.scale;
     this.oy = this.viewH / 2 - (minY + tableH / 2) * this.scale;

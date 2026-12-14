@@ -46,9 +46,9 @@ export function pictureFor(
   catalog?: { resolve(sha256: string): Playable | null },
 ): { sha256: string; extension: 'webp' | 'mp4'; width: number; height: number; durationMs: number } | null {
   const builtin = builtinMedia(sha);
-  if (builtin) return { sha256: builtin.sha256, extension: 'webp', width: builtin.width, height: builtin.height, durationMs: builtin.durationMs };
+  if (builtin) { return { sha256: builtin.sha256, extension: 'webp', width: builtin.width, height: builtin.height, durationMs: builtin.durationMs }; }
   const p = catalog?.resolve(sha);
-  if (!p) return null;
+  if (!p) { return null; }
   return { sha256: p.sha256, extension: p.extension, width: p.width, height: p.height, durationMs: p.durationMs };
 }
 
@@ -98,8 +98,8 @@ export function gridForPieceCount(target: number, aspect: number, style: CutStyl
   let columns = clampSide(Math.round(Math.sqrt(t * a)));
   let rows = clampSide(Math.round(t / columns));
   while (rows * columns > MAX_PIECES) {
-    if (columns >= rows) columns--;
-    else rows--;
+    if (columns >= rows) { columns--; }
+    else { rows--; }
   }
   return { rows, columns };
 }
@@ -148,7 +148,7 @@ export class CreateError extends Error {
 }
 
 const tidy = (v: unknown): string | null => {
-  if (typeof v !== 'string') return null;
+  if (typeof v !== 'string') { return null; }
   const t = [...v.replace(/\p{Cc}/gu, ' ')].slice(0, 300).join('').trim();
   return t === '' ? null : t;
 };
@@ -162,13 +162,13 @@ function refusal(status: number, text: string | null): CreateError {
     case 401:
       return e('forbidden', 'PieceOff Online refused to create the room from this page.');
     case 403:
-      if (text === 'Verification failed') return e('verification', 'The human check failed or expired. Please try it again.');
+      if (text === 'Verification failed') { return e('verification', 'The human check failed or expired. Please try it again.'); }
       return e('forbidden', text ? `PieceOff Online refused to create the room: ${text}` : 'PieceOff Online refused to create the room.');
     case 429:
       return e('rate-limited', 'Too many rooms were created from this connection. Wait a few minutes, then try again.');
     case 503:
-      if (text?.startsWith('PieceOff Online is paused')) return e('paused', 'PieceOff Online is paused right now. Please try again later.');
-      if (text?.includes("today's limit")) return e('daily-limit', "PieceOff Online has reached today's room limit. Please try again tomorrow.");
+      if (text?.startsWith('PieceOff Online is paused')) { return e('paused', 'PieceOff Online is paused right now. Please try again later.'); }
+      if (text?.includes("today's limit")) { return e('daily-limit', "PieceOff Online has reached today's room limit. Please try again tomorrow."); }
       return e('busy', 'PieceOff Online is busy right now. Try again in a moment.');
     case 507:
       return e('storage-full', 'PieceOff Online is out of room space right now. Please try again later.');
@@ -207,15 +207,15 @@ export interface CreatedRoom {
 
 export async function createRoom(deps: CreateRoomDeps): Promise<CreatedRoom> {
   const picked = pictureFor(deps.sha, deps.catalog);
-  if (!picked) throw new CreateError('not-builtin', 'PieceOff Online plays the puzzles in its catalog only. Pick one of those.');
+  if (!picked) { throw new CreateError('not-builtin', 'PieceOff Online plays the puzzles in its catalog only. Pick one of those.'); }
   if (!validGrid(deps.rows, deps.columns)) {
     throw new CreateError('invalid-grid', `Choose between ${MIN_SIDE} and ${MAX_SIDE} rows and columns, at most ${MAX_PIECES} pieces.`);
   }
   const name = cleanName(deps.name);
   const allowed = deps.publicNameAllowed ?? nameAllowed;
-  if (!allowed(name, deps.listed)) throw new CreateError('name-not-allowed', PUBLIC_NAME_REFUSED);
+  if (!allowed(name, deps.listed)) { throw new CreateError('name-not-allowed', PUBLIC_NAME_REFUSED); }
   const token = typeof deps.turnstileToken === 'string' ? deps.turnstileToken.trim() : '';
-  if (token === '' || token.length > 4096) throw new CreateError('verification', 'Finish the human check first.');
+  if (token === '' || token.length > 4096) { throw new CreateError('verification', 'Finish the human check first.'); }
 
   const message: Extract<ClientMessage, { type: 'create_room' }> = {
     type: 'create_room',
@@ -235,6 +235,11 @@ export async function createRoom(deps: CreateRoomDeps): Promise<CreatedRoom> {
     difficulty: { rotation: deps.difficulty?.rotation === true, no_hints: deps.difficulty?.no_hints === true },
   };
 
+  const created = await sendCreate(deps, token, message);
+  return created;
+}
+
+async function sendCreate(deps: CreateRoomDeps, token: string, message: Extract<ClientMessage, { type: 'create_room' }>): Promise<CreatedRoom> {
   const f = deps.fetch ?? fetch;
   let res: Response;
   try {
@@ -256,7 +261,7 @@ export async function createRoom(deps: CreateRoomDeps): Promise<CreatedRoom> {
     body = null;
   }
   const o = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
-  if (!res.ok) throw refusal(res.status, tidy(o.error));
+  if (!res.ok) { throw refusal(res.status, tidy(o.error)); }
   const code = parseCode(typeof o.code === 'string' ? o.code : null);
   const clientId = typeof o.client_id === 'string' && o.client_id.length <= 128 ? o.client_id : '';
   const resumeToken = typeof o.resume_token === 'string' && o.resume_token.length <= 256 ? o.resume_token : '';

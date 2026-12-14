@@ -11,7 +11,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 ): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
-    if (v === null || v === undefined || v === false) continue;
+    if (v === null || v === undefined || v === false) { continue; }
     if (k.startsWith('on') && typeof v === 'function') {
       el.addEventListener(k.slice(2).toLowerCase(), v);
     } else if (k === 'class') {
@@ -28,7 +28,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 
 export function append(el: Node, ...children: Child[]): void {
   for (const c of children) {
-    if (c === null || c === undefined || c === false) continue;
+    if (c === null || c === undefined || c === false) { continue; }
     el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
   }
 }

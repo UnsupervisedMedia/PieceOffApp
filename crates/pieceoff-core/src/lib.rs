@@ -28,7 +28,9 @@ pub use claims::{
 };
 mod holders;
 mod tiling;
+mod triangulation;
 pub use tiling::CutStyle;
+pub use triangulation::triangulate_polygon;
 mod stats;
 mod timelapse;
 pub use holders::{

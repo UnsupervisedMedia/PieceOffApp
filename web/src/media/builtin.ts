@@ -35,6 +35,6 @@ export function builtinAssets(sha256: string, base = '/builtin/'): BuiltinAssets
   const sha = sha256.toLowerCase();
   const entry = Object.hasOwn(files, sha) ? files[sha] : undefined;
   const title = titleOf(sha);
-  if (!entry || title === undefined) return null;
+  if (!entry || title === undefined) { return null; }
   return { mp4: base + entry.mp4, poster: base + entry.poster, title };
 }

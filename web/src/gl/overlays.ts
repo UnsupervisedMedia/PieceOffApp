@@ -112,8 +112,8 @@ export class OverlayModel {
   liveCursors(cursors: Map<string, CursorMark>, now: number): CursorMark[] {
     const out: CursorMark[] = [];
     for (const [id, c] of cursors) {
-      if (now - c.at >= CURSOR_TTL_MS) cursors.delete(id);
-      else out.push(c);
+      if (now - c.at >= CURSOR_TTL_MS) { cursors.delete(id); }
+      else { out.push(c); }
     }
     return out;
   }
@@ -205,41 +205,41 @@ export class OverlayLayers {
     for (const c of [this.underCanvas, this.overCanvas]) {
       const w = Math.round(this.cssW * this.dpr);
       const h = Math.round(this.cssH * this.dpr);
-      if (c.width !== w) c.width = w;
-      if (c.height !== h) c.height = h;
+      if (c.width !== w) { c.width = w; }
+      if (c.height !== h) { c.height = h; }
     }
     this.requestDraw();
   }
 
   requestDraw(which: 'under' | 'over' | 'both' = 'both'): void {
-    if (this.disposed) return;
-    if (which !== 'over') this.underDirty = true;
-    if (which !== 'under') this.overDirty = true;
-    if (this.pending) return;
+    if (this.disposed) { return; }
+    if (which !== 'over') { this.underDirty = true; }
+    if (which !== 'under') { this.overDirty = true; }
+    if (this.pending) { return; }
     this.pending = true;
     this.handle = this.raf(this.frame);
   }
 
   dispose(): void {
     this.disposed = true;
-    if (this.pending) this.caf(this.handle);
+    if (this.pending) { this.caf(this.handle); }
     this.pending = false;
   }
 
   private readonly frame = (): void => {
     this.pending = false;
-    if (this.disposed) return;
+    if (this.disposed) { return; }
     if (this.underDirty) {
       this.underDirty = false;
       this.uctx ??= this.context2d(this.underCanvas);
-      if (this.uctx) this.drawUnder(this.uctx);
+      if (this.uctx) { this.drawUnder(this.uctx); }
     }
     if (this.overDirty) {
       this.overDirty = false;
       this.octx ??= this.context2d(this.overCanvas);
       const alive = this.drawOver(this.octx ?? null);
       // Fades, ping rings and expiry need frames while anything is alive.
-      if (alive) this.requestDraw('over');
+      if (alive) { this.requestDraw('over'); }
     }
   };
 
@@ -260,7 +260,7 @@ export class OverlayLayers {
     const { layout, boardW, boardH } = this.scene;
     if (layout) {
       const s = layout.scene;
-      roundRect(ctx, ...this.screenRect(s.min_x, s.min_y, s.max_x - s.min_x, s.max_y - s.min_y), 12);
+      roundRect(ctx, this.screenRect(s.min_x, s.min_y, s.max_x - s.min_x, s.max_y - s.min_y), 12);
       ctx.fillStyle = 'rgb(35, 38, 44)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.11)';
@@ -268,13 +268,13 @@ export class OverlayLayers {
       ctx.stroke();
       const t = layout.tray;
       const p = layout.tray_pad;
-      roundRect(ctx, ...this.screenRect(t.x - p, t.y - p, t.width + 2 * p, t.height + 2 * p), 10);
+      roundRect(ctx, this.screenRect(t.x - p, t.y - p, t.width + 2 * p, t.height + 2 * p), 10);
       ctx.fillStyle = 'rgb(27, 31, 39)';
       ctx.fill();
     }
     if (boardW > 0 && boardH > 0) {
       const [x, y, w, h] = this.screenRect(0, 0, boardW, boardH);
-      roundRect(ctx, x - 3, y - 3, w + 6, h + 6, 6);
+      roundRect(ctx, [x - 3, y - 3, w + 6, h + 6], 6);
       ctx.fillStyle = 'rgb(17, 19, 24)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
@@ -286,7 +286,7 @@ export class OverlayLayers {
       const colour = playerColor(hd.owner);
       const away = hd.owner_away_since_ms != null;
       const [x, y, w, h] = this.screenRect(hd.x, hd.y, hd.width, hd.height);
-      roundRect(ctx, x, y, w, h, 8);
+      roundRect(ctx, [x, y, w, h], 8);
       ctx.fillStyle = withAlpha(colour, away ? 0.06 : 0.14);
       ctx.fill();
       ctx.setLineDash?.(away ? [6, 4] : []);
@@ -307,7 +307,7 @@ export class OverlayLayers {
     const cursors = this.o.model.liveCursors(this.o.cursors(), now).filter((c) => !muted?.has(c.name));
     const pings = this.o.model.livePings(now).filter((p) => !muted?.has(p.name));
     const alive = cursors.length > 0 || pings.length > 0;
-    if (!ctx) return alive;
+    if (!ctx) { return alive; }
     this.begin(ctx);
     const r = this.rubber;
     if (r) {
@@ -365,8 +365,8 @@ export class OverlayLayers {
   }
 }
 
-function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
+function roundRect(ctx: Ctx, [x, y, w, h]: [number, number, number, number], r: number): void {
   ctx.beginPath();
-  if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
-  else ctx.rect(x, y, w, h);
+  if (typeof ctx.roundRect === 'function') { ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); }
+  else { ctx.rect(x, y, w, h); }
 }

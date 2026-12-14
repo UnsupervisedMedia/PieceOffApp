@@ -11,7 +11,7 @@ const DEFAULT_VOLUME = 0.8;
 function savedVolume(store: Storage | null): number {
   try {
     const n = Number(store?.getItem(VOLUME_KEY));
-    if (store?.getItem(VOLUME_KEY) == null || !Number.isFinite(n)) return DEFAULT_VOLUME;
+    if (store?.getItem(VOLUME_KEY) == null || !Number.isFinite(n)) { return DEFAULT_VOLUME; }
     return Math.min(1, Math.max(0, n));
   } catch {
     return DEFAULT_VOLUME;
@@ -47,10 +47,8 @@ export class SoundControl {
       this.applyVolume(v);
       try {
         this.store?.setItem(VOLUME_KEY, String(v));
-      } catch {
-        // storage refused: the volume lasts for this page
-      }
-      if (v > 0 && this.video.muted) this.setMuted(false);
+      } catch { /* @preserve storage refused: the volume lasts for this page */ }
+      if (v > 0 && this.video.muted) { this.setMuted(false); }
     });
   }
 
@@ -58,13 +56,13 @@ export class SoundControl {
   setHasSound(has: boolean): void {
     this.hasSound = has;
     this.el.hidden = !has;
-    if (!has) this.setMuted(true);
+    if (!has) { this.setMuted(true); }
   }
 
   private setMuted(muted: boolean): void {
-    if (!this.hasSound && !muted) return;
+    if (!this.hasSound && !muted) { return; }
     this.video.muted = muted;
-    if (!muted) this.applyVolume(Number(this.slider.value));
+    if (!muted) { this.applyVolume(Number(this.slider.value)); }
     this.toggle.setAttribute('aria-pressed', String(!muted));
     this.toggle.textContent = muted ? 'Sound off' : 'Sound on';
   }
@@ -72,9 +70,7 @@ export class SoundControl {
   private applyVolume(v: number): void {
     try {
       this.video.volume = v;
-    } catch {
-      // iOS and some embedded views refuse
-    }
+    } catch { /* @preserve iOS and some embedded views refuse */ }
   }
 
   /** Whether this element honours `volume` (iOS Safari pins it to 1). */

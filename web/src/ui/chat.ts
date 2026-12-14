@@ -17,7 +17,7 @@ export function clampCodePoints(s: string, max: number): string {
   let n = 0;
   let i = 0;
   for (const ch of s) {
-    if (n === max) return s.slice(0, i);
+    if (n === max) { return s.slice(0, i); }
     n++;
     i += ch.length;
   }
@@ -26,7 +26,7 @@ export function clampCodePoints(s: string, max: number): string {
 
 export const codePointLength = (s: string): number => {
   let n = 0;
-  for (const _ of s) n++;
+  for (const _ of s) { n++; }
   return n;
 };
 
@@ -99,8 +99,8 @@ export class ChatPanel {
     this.off.hidden = enabled;
     if (!enabled) {
       const parts = ['The host turned chat off in this room.'];
-      if (s?.listed) parts.push('Public rooms start with chat off.');
-      if (this.d.isHost()) parts.push('You can turn it on under Room.');
+      if (s?.listed) { parts.push('Public rooms start with chat off.'); }
+      if (this.d.isHost()) { parts.push('You can turn it on under Room.'); }
       parts.push('Pings still work.');
       this.off.textContent = parts.join(' ');
     }
@@ -109,8 +109,8 @@ export class ChatPanel {
       .filter((l) => !this.d.isMuted(l.name))
       .map((l) => this.line(l));
     this.log.replaceChildren(...items);
-    if (items.length === 0) this.log.append(h('li', { class: 'po-chat-empty muted' }, 'No messages yet.'));
-    if (atEnd || items.length !== this.shown) this.log.scrollTop = this.log.scrollHeight;
+    if (items.length === 0) { this.log.append(h('li', { class: 'po-chat-empty muted' }, 'No messages yet.')); }
+    if (atEnd || items.length !== this.shown) { this.log.scrollTop = this.log.scrollHeight; }
     this.shown = items.length;
   }
 
@@ -133,9 +133,9 @@ export class ChatPanel {
   }
 
   private submit(): void {
-    if (this.input.disabled) return;
+    if (this.input.disabled) { return; }
     const text = clampCodePoints(this.input.value, MAX_CHAT_CODE_POINTS).trim();
-    if (!text) return;
+    if (!text) { return; }
     if (this.d.send({ type: 'chat', text })) {
       this.input.value = '';
       this.clamp();

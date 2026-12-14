@@ -67,7 +67,7 @@ export class RoomState {
     this.cbs.push(cb);
     return () => {
       const i = this.cbs.indexOf(cb);
-      if (i >= 0) this.cbs.splice(i, 1);
+      if (i >= 0) { this.cbs.splice(i, 1); }
     };
   }
 
@@ -84,11 +84,12 @@ export class RoomState {
     socket.onMessage((m) => this.applyServer(m));
     socket.onState((s) => {
       this.connected = s === 'open';
-      if (s !== 'open') this.connectionLost();
+      if (s !== 'open') { this.connectionLost(); }
     });
   }
 
   applyServer(m: ServerMessage): void {
+    if (this.applySocial(m)) { this.emit(m); return; }
     switch (m.type) {
       case 'welcome':
         this.clientId = m.client_id;
@@ -101,62 +102,72 @@ export class RoomState {
         this.replace(m.snapshot); // a reconnect's welcome wins whatever its revision
         break;
       case 'snapshot':
-        if (this.snap && m.snapshot.revision < this.snap.revision) return;
+        if (this.snap && m.snapshot.revision < this.snap.revision) { return; }
         this.replace(m.snapshot);
         break;
-      case 'pieces_changed': {
-        const snap = this.snap;
-        if (!snap || m.revision < snap.revision) return;
-        snap.revision = m.revision;
-        if (m.stats) snap.stats = m.stats;
-        if (m.holders) snap.holders = m.holders;
-        for (const p of m.pieces) {
-          const i = this.index.get(p.id);
-          if (i !== undefined) snap.pieces[i] = p;
-        }
-        this.settleDrag(m.pieces);
+      case 'pieces_changed':
+        if (!this.applyPieces(m)) { return; }
         break;
-      }
       case 'playback_changed':
-        if (!this.snap || m.revision < this.snap.revision) return;
+        if (!this.snap || m.revision < this.snap.revision) { return; }
         this.snap.revision = m.revision;
         this.snap.playback = m.playback;
         break;
-      case 'peer_joined':
-        (m.spectator ? this.spectators : this.peers).push(m.name);
-        break;
-      case 'peer_left': {
-        const list = m.spectator ? this.spectators : this.peers;
-        const i = list.indexOf(m.name);
-        if (i >= 0) list.splice(i, 1);
-        break;
-      }
-      case 'cursor':
-        if (m.client_id !== this.clientId) {
-          this.cursors.set(m.client_id, { name: m.name, x: m.x, y: m.y, at: this.now() });
-        }
-        break;
-      case 'cursor_hidden':
-        this.cursors.delete(m.client_id);
-        break;
-      case 'chat': {
-        const { type: _type, ...line } = m;
-        this.chat.push(line);
-        if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
-        break;
-      }
-      case 'chat_history':
-        this.chat = m.lines.slice(-CHAT_KEEP);
-        break;
       case 'error':
         // A refused drag_start answers with an error and no pieces_changed.
-        if (this.drag && !this.drag.confirmed) this.drag = null;
+        if (this.drag && !this.drag.confirmed) { this.drag = null; }
         break;
       default:
         // media_upload_token, ping, timelapse, kicked: events for the UI, no state here.
         break;
     }
     this.emit(m);
+  }
+
+  private applyPieces(m: Extract<ServerMessage, { type: 'pieces_changed' }>): boolean {
+    const { snap } = this;
+    if (!snap || m.revision < snap.revision) { return false; }
+    snap.revision = m.revision;
+    if (m.stats) { snap.stats = m.stats; }
+    if (m.holders) { snap.holders = m.holders; }
+    for (const p of m.pieces) {
+      const i = this.index.get(p.id);
+      if (i !== undefined) { snap.pieces[i] = p; }
+    }
+    this.settleDrag(m.pieces);
+    return true;
+  }
+
+  private applySocial(m: ServerMessage): boolean {
+    switch (m.type) {
+      case 'peer_joined':
+        (m.spectator ? this.spectators : this.peers).push(m.name);
+        return true;
+      case 'peer_left': {
+        const list = m.spectator ? this.spectators : this.peers;
+        const i = list.indexOf(m.name);
+        if (i >= 0) { list.splice(i, 1); }
+        return true;
+      }
+      case 'cursor':
+        if (m.client_id !== this.clientId) {
+          this.cursors.set(m.client_id, { name: m.name, x: m.x, y: m.y, at: this.now() });
+        }
+        return true;
+      case 'cursor_hidden':
+        this.cursors.delete(m.client_id);
+        return true;
+      case 'chat': {
+        const { type: _type, ...line } = m;
+        this.chat.push(line);
+        if (this.chat.length > CHAT_KEEP) { this.chat.splice(0, this.chat.length - CHAT_KEEP); }
+        return true;
+      }
+      case 'chat_history':
+        this.chat = m.lines.slice(-CHAT_KEEP);
+        return true;
+      default: return false;
+    }
   }
 
   /** The socket dropped: the server expires our leases, so the drag is gone
@@ -171,16 +182,16 @@ export class RoomState {
 
   /** Start showing a local drag of `anchorId` (and its group, or the given selection). */
   beginDrag(anchorId: number, pieceIds?: number[]): void {
-    const snap = this.snap;
+    const { snap } = this;
     const anchor = this.piece(anchorId);
-    if (!snap || !anchor) return;
+    if (!snap || !anchor) { return; }
     const ids = pieceIds ?? snap.pieces.filter((p) => p.group_id === anchor.group_id).map((p) => p.id);
-    if (!ids.includes(anchorId)) ids.push(anchorId);
+    if (!ids.includes(anchorId)) { ids.push(anchorId); }
     const offsets = new Map<number, { dx: number; dy: number }>();
     const rotations = new Map<number, number>();
     for (const id of ids) {
       const p = this.piece(id);
-      if (!p) continue;
+      if (!p) { continue; }
       offsets.set(id, { dx: p.x - anchor.x, dy: p.y - anchor.y });
       rotations.set(id, p.rotation);
     }
@@ -198,7 +209,7 @@ export class RoomState {
   }
 
   dragTo(x: number, y: number): void {
-    if (!this.drag || this.drag.ended) return;
+    if (!this.drag || this.drag.ended) { return; }
     this.drag.x = x;
     this.drag.y = y;
     this.emit(null);
@@ -210,8 +221,8 @@ export class RoomState {
    *  answer then confirms it (see `settleDrag`). */
   turnDrag(turns: 1 | -1): void {
     const d = this.drag;
-    const snap = this.snap;
-    if (!d || d.ended || !snap) return;
+    const { snap } = this;
+    if (!d || d.ended || !snap) { return; }
     // Offsets are between top-left corners of equal cells, so turning them
     // about the anchor's centre is turning the vector itself.
     for (const [id, o] of d.offsets) {
@@ -223,28 +234,28 @@ export class RoomState {
 
   /** `drag_end` was sent: hold the final spot until the server's drop lands. */
   endDrag(): void {
-    if (this.drag) this.drag.ended = true;
+    if (this.drag) { this.drag.ended = true; }
   }
 
   /** Drop the overlay now (cancelled gesture). */
   cancelDrag(): void {
-    if (!this.drag) return;
+    if (!this.drag) { return; }
     this.drag = null;
     this.emit(null);
   }
 
   localDrag(): LocalDrag | null {
-    if (!this.drag) return null;
+    if (!this.drag) { return null; }
     const { offsets: _offsets, ...rest } = this.drag;
     return { ...rest, pieceIds: [...rest.pieceIds] };
   }
 
   /** Pieces as they should be drawn: the snapshot with the local drag applied. */
   pieces(): Piece[] {
-    const snap = this.snap;
-    if (!snap) return [];
+    const { snap } = this;
+    if (!snap) { return []; }
     const d = this.drag;
-    if (!d) return snap.pieces;
+    if (!d) { return snap.pieces; }
     return snap.pieces.map((p) => {
       const off = d.offsets.get(p.id);
       return off ? { ...p, x: d.x + off.dx, y: d.y + off.dy, rotation: d.rotations.get(p.id) ?? p.rotation } : p;
@@ -270,9 +281,9 @@ export class RoomState {
    *  drag_start; a refusal arrives as an `error`). */
   private settleDrag(changed: Piece[]): void {
     const d = this.drag;
-    if (!d) return;
+    if (!d) { return; }
     const anchor = changed.find((p) => p.id === d.anchorId);
-    if (!anchor) return;
+    if (!anchor) { return; }
     if (anchor.held_by !== null && anchor.held_by === this.clientId) {
       d.confirmed = true;
       // Once the server's turn matches ours, take its layout of the held
@@ -280,15 +291,15 @@ export class RoomState {
       // undo a turn it has not seen yet.
       if (anchor.rotation === d.rotations.get(d.anchorId)) {
         for (const p of changed) {
-          if (!d.offsets.has(p.id)) continue;
+          if (!d.offsets.has(p.id)) { continue; }
           d.offsets.set(p.id, { dx: p.x - anchor.x, dy: p.y - anchor.y });
           d.rotations.set(p.id, p.rotation);
         }
       }
-    } else if (anchor.held_by !== null || d.confirmed) this.drag = null;
+    } else if (anchor.held_by !== null || d.confirmed) { this.drag = null; }
   }
 
   private emit(m: ServerMessage | null): void {
-    for (const cb of [...this.cbs]) cb(m);
+    for (const cb of [...this.cbs]) { cb(m); }
   }
 }

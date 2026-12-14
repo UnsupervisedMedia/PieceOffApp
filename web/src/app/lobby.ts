@@ -51,14 +51,15 @@ const text = (v: unknown, max: number): string =>
 const count = (v: unknown, cap: number): number | null =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? Math.min(v, cap) : null;
 const CUTS = new Set(['jigsaw', 'hexagon', 'triangle']);
+const cutStyle = (v: unknown): string => typeof v === 'string' && CUTS.has(v) ? v : 'jigsaw';
 
 function clean(raw: unknown, allowed: (n: string) => boolean): LobbyRoom | null {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object') { return null; }
   const r = raw as Record<string, unknown>;
   const code = parseCode(typeof r.code === 'string' ? r.code : null);
   const players = count(r.players, 999);
   const max = count(r.max_players, 999);
-  if (!code || players === null || max === null || max === 0) return null;
+  if (!code || players === null || max === null || max === 0) { return null; }
   const pieces = count(r.pieces, 100_000) ?? 0;
   const host = text(r.host_name, 24);
   return {
@@ -70,9 +71,14 @@ function clean(raw: unknown, allowed: (n: string) => boolean): LobbyRoom | null 
     spectators: count(r.spectators, 9_999) ?? 0,
     pieces,
     placed: Math.min(count(r.placed, 100_000) ?? 0, pieces),
-    cut_style: typeof r.cut_style === 'string' && CUTS.has(r.cut_style) ? r.cut_style : 'jigsaw',
+    cut_style: cutStyle(r.cut_style),
     created_at: typeof r.created_at === 'number' && Number.isFinite(r.created_at) ? r.created_at : 0,
   };
+}
+
+function compareCode(a: string, b: string): number {
+  if (a < b) { return -1; }
+  return a > b ? 1 : 0;
 }
 
 export const hasSeat = (r: LobbyRoom): boolean => r.players < r.max_players;
@@ -83,14 +89,14 @@ export function lobbyOrder(a: LobbyRoom, b: LobbyRoom): number {
     Number(hasSeat(b)) - Number(hasSeat(a)) ||
     b.players - a.players ||
     b.created_at - a.created_at ||
-    (a.code < b.code ? -1 : a.code > b.code ? 1 : 0)
+    compareCode(a.code, b.code)
   );
 }
 
 /** The room Quick match joins: the first in lobby order with a seat, or null (start one instead). */
 export function quickMatch(rooms: LobbyRoom[]): LobbyRoom | null {
   let best: LobbyRoom | null = null;
-  for (const r of rooms) if (hasSeat(r) && (best === null || lobbyOrder(r, best) < 0)) best = r;
+  for (const r of rooms) { if (hasSeat(r) && (best === null || lobbyOrder(r, best) < 0)) { best = r; } }
   return best;
 }
 
@@ -108,9 +114,9 @@ export async function fetchLobby(api: string, o: LobbyFetchOptions = {}): Promis
   } catch {
     throw new LobbyError('network', null);
   }
-  if (res.status === 429) throw new LobbyError('rate-limited', 429);
-  if (res.status === 503) throw new LobbyError('paused', 503);
-  if (!res.ok) throw new LobbyError('server', res.status);
+  if (res.status === 429) { throw new LobbyError('rate-limited', 429); }
+  if (res.status === 503) { throw new LobbyError('paused', 503); }
+  if (!res.ok) { throw new LobbyError('server', res.status); }
   let body: unknown;
   try {
     body = await res.json();
@@ -118,7 +124,7 @@ export async function fetchLobby(api: string, o: LobbyFetchOptions = {}): Promis
     throw new LobbyError('bad-response', res.status);
   }
   const list = body && typeof body === 'object' ? (body as { rooms?: unknown }).rooms : undefined;
-  if (!Array.isArray(list)) throw new LobbyError('bad-response', res.status);
+  if (!Array.isArray(list)) { throw new LobbyError('bad-response', res.status); }
   const seen = new Set<string>();
   const rooms: LobbyRoom[] = [];
   for (const raw of list.slice(0, MAX_ROOMS * 2)) {
@@ -150,9 +156,9 @@ export class LobbyPoller {
   private readonly cbs: Array<(u: LobbyUpdate) => void> = [];
   private readonly vis: EventTarget & { visibilityState?: string };
   private readonly onVisibility = () => {
-    if (!this.running) return;
-    if (this.hidden()) this.clear();
-    else if (this.timer === null && !this.inflight) void this.load();
+    if (!this.running) { return; }
+    if (this.hidden()) { this.clear(); }
+    else if (this.timer === null && !this.inflight) { void this.load(); }
   };
 
   constructor(private readonly o: LobbyPollerOptions) {
@@ -163,16 +169,16 @@ export class LobbyPoller {
     this.cbs.push(cb);
     return () => {
       const i = this.cbs.indexOf(cb);
-      if (i >= 0) this.cbs.splice(i, 1);
+      if (i >= 0) { this.cbs.splice(i, 1); }
     };
   }
 
   start(): void {
-    if (this.running) return;
+    if (this.running) { return; }
     this.running = true;
     this.vis.addEventListener('visibilitychange', this.onVisibility);
     this.vis.addEventListener('pageshow', this.onVisibility);
-    if (!this.hidden()) void this.load();
+    if (!this.hidden()) { void this.load(); }
   }
 
   stop(): void {
@@ -184,7 +190,7 @@ export class LobbyPoller {
 
   /** Look now (a Refresh button), unless a look is already in flight. */
   refresh(): void {
-    if (!this.running || this.inflight) return;
+    if (!this.running || this.inflight) { return; }
     this.clear();
     void this.load();
   }
@@ -194,7 +200,7 @@ export class LobbyPoller {
   }
 
   private clear(): void {
-    if (this.timer !== null) clearTimeout(this.timer);
+    if (this.timer !== null) { clearTimeout(this.timer); }
     this.timer = null;
   }
 
@@ -206,14 +212,14 @@ export class LobbyPoller {
       update = { rooms: await fetchLobby(this.o.api, this.o) };
     } catch (e) {
       const err = e instanceof LobbyError ? e : new LobbyError('network', null);
-      if (err.kind === 'rate-limited') wait = LOBBY_BACKOFF_MS;
+      if (err.kind === 'rate-limited') { wait = LOBBY_BACKOFF_MS; }
       update = { error: err };
     } finally {
       this.inflight = false;
     }
-    if (!this.running) return;
-    for (const cb of [...this.cbs]) cb(update);
+    if (!this.running) { return; }
+    for (const cb of [...this.cbs]) { cb(update); }
     this.clear();
-    if (!this.hidden()) this.timer = setTimeout(() => void this.load(), wait);
+    if (!this.hidden()) { this.timer = setTimeout(() => void this.load(), wait); }
   }
 }

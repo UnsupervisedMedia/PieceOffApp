@@ -64,14 +64,15 @@ export class PlayersPanel {
   }
 
   private showClock(r: ClockReading): void {
-    this.clockEl.textContent = r.finished ? `Solved in ${r.text}` : r.started ? r.text : `${r.text} (starts at the first pickup)`;
+    if (r.finished) { this.clockEl.textContent = `Solved in ${r.text}`; return; }
+    this.clockEl.textContent = r.started ? r.text : `${r.text} (starts at the first pickup)`;
   }
 
   render(): void {
     const s = this.d.state.snapshot();
     const st = this.d.state;
     const credit = new Map<string, number>();
-    for (const p of s?.stats.players ?? []) credit.set(p.name, p.pieces);
+    for (const p of s?.stats.players ?? []) { credit.set(p.name, p.pieces); }
     const placed = s ? s.pieces.filter((p) => p.placed).length : 0;
     const count = s?.pieces.length ?? 0;
     this.total.textContent = `${placed} of ${count} pieces placed`;
@@ -96,18 +97,22 @@ export class PlayersPanel {
         return { key: n, sig, build: () => this.row(n, me, host, hostNameFor, credit) };
       });
     const extra: Node[] = [];
-    if (players.length === 0) extra.push(h('li', { class: 'muted' }, 'Nobody is playing right now.'));
-    else if (!st.spectator && st.peers.length === 0) extra.push(h('li', { class: 'muted' }, 'Share the invite link (under Room) to play together.'));
+    if (players.length === 0) { extra.push(h('li', { class: 'muted' }, 'Nobody is playing right now.')); }
+    else if (!st.spectator && st.peers.length === 0) { extra.push(h('li', { class: 'muted' }, 'Share the invite link (under Room) to play together.')); }
     patchRows(this.people, rows(players, (n) => n === st.name && !st.spectator, hostName), extra);
     patchRows(this.watchers, rows(watchers, (n) => n === st.name && st.spectator, null));
     this.watchHead.hidden = this.watchers.hidden = watchers.length === 0;
+    this.updateCredits(credit);
+  }
+
+  private updateCredits(credit: Map<string, number>): void {
     // Credits change with every score: patched into the kept rows.
     for (const li of [...this.people.children, ...this.watchers.children]) {
       const n = (li as HTMLElement).dataset.name;
       const el = li.querySelector('.po-credit-n');
-      if (n === undefined || !el) continue;
+      if (n === undefined || !el) { continue; }
       const c = String(credit.get(n) ?? 0);
-      if (el.textContent !== c) el.textContent = c;
+      if (el.textContent !== c) { el.textContent = c; }
       el.setAttribute('aria-label', `${c} pieces placed`);
     }
   }
@@ -121,7 +126,7 @@ export class PlayersPanel {
       { 'data-name': name, class: muted ? 'is-muted' : null },
       dot(name),
       label,
-      me ? h('span', { class: 'muted' }, host ? ' (you, host)' : this.d.state.spectator ? ' (you, watching)' : ' (you)') : null,
+      me ? h('span', { class: 'muted' }, selfLabel(host, this.d.state.spectator)) : null,
       !me && isHostRow ? h('span', { class: 'po-host-badge' }, 'host') : null,
       muted ? h('span', { class: 'muted' }, ' (muted)') : null,
       h('span', { class: 'po-credit-n', title: 'Pieces placed', 'aria-label': `${credit.get(name) ?? 0} pieces placed` }, String(credit.get(name) ?? 0)),
@@ -155,4 +160,9 @@ function dot(name: string): HTMLElement {
   const d = h('span', { class: 'po-dot', 'aria-hidden': 'true' });
   d.style.background = playerColor(name);
   return d;
+}
+
+function selfLabel(host: boolean, spectator: boolean): string {
+  if (host) { return ' (you, host)'; }
+  return spectator ? ' (you, watching)' : ' (you)';
 }

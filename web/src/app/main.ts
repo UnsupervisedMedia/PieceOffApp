@@ -48,7 +48,7 @@ export function startApp(d: AppDeps): App {
   const loc = d.location ?? location;
   const hist = d.history ?? history;
   const f = d.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
-  const api = d.config.api;
+  const { api } = d.config;
   const join = joinFlow({ api, storage, socket: d.socket });
   const catalog = d.catalog ?? catalogFor(d.config);
 
@@ -70,8 +70,8 @@ export function startApp(d: AppDeps): App {
     create: () => openCreate({ listed: false }),
     enterCode: (raw) => {
       const code = parseCode(raw);
-      if (!code) landing.setCodeError('Room codes are 8 letters and digits, like ABCD2345.');
-      else startJoin(code, {});
+      if (!code) { landing.setCodeError('Room codes are 8 letters and digits, like ABCD2345.'); }
+      else { startJoin(code, {}); }
     },
     join: (room, watch) => startJoin(room.code, { listed: true, spectator: watch }),
     refresh: () => poller.refresh(),
@@ -88,13 +88,11 @@ export function startApp(d: AppDeps): App {
   const setUrl = (code: string | null) => {
     try {
       const q = new URLSearchParams(loc.search);
-      if (code) q.set('c', code);
-      else q.delete('c');
+      if (code) { q.set('c', code); }
+      else { q.delete('c'); }
       const s = q.toString();
       hist.replaceState(null, '', `${loc.pathname}${s ? `?${s}` : ''}`);
-    } catch {
-      // history unavailable (sandboxed frame): the URL just does not follow
-    }
+    } catch { /* @preserve history unavailable (sandboxed frame): the URL just does not follow */ }
   };
 
   const clearScreen = () => {
@@ -109,7 +107,7 @@ export function startApp(d: AppDeps): App {
 
   const show = (kind: typeof shown, el: HTMLElement, onBack: (() => void) | null = null) => {
     clearScreen();
-    if (kind !== 'idle') poller.stop();
+    if (kind !== 'idle') { poller.stop(); }
     shown = kind;
     back = onBack;
     main.replaceChildren(el);
@@ -168,7 +166,7 @@ export function startApp(d: AppDeps): App {
       submit: (v) => {
         const media = catalog.resolve(v.sha);
         const token = cf.currentToken;
-        if (!media || !token) return;
+        if (!media || !token) { return; }
         const grid = gridForPieceCount(v.pieces, media.width / media.height, v.cutStyle);
         cf.setBusy(true);
         cf.setError('');
@@ -198,13 +196,13 @@ export function startApp(d: AppDeps): App {
             startJoin(made.code, { listed: v.listed, resume });
           },
           (e: unknown) => {
-            if (form !== cf) return;
+            if (form !== cf) { return; }
             cf.setBusy(false);
             // Turnstile tokens are single use: every attempt needs a fresh check.
             widget?.reset();
             cf.setToken(null);
             const err = e instanceof CreateError ? e : new CreateError('network', 'Could not create the room. Please try again.');
-            if (err.kind === 'rate-limited') cf.cooldown(CREATE_COOLDOWN_MS);
+            if (err.kind === 'rate-limited') { cf.cooldown(CREATE_COOLDOWN_MS); }
             cf.setError(err.message);
           },
         );
@@ -216,7 +214,7 @@ export function startApp(d: AppDeps): App {
     const load = d.turnstile ?? (() => loadTurnstile());
     load().then(
       (ts) => {
-        if (form !== cf) return;
+        if (form !== cf) { return; }
         widget = renderTurnstile(ts, cf.turnstileHost, {
           siteKey: d.config.turnstileSiteKey,
           onToken: (t) => cf.setToken(t),
@@ -236,84 +234,91 @@ export function startApp(d: AppDeps): App {
   // A /join?c=CODE link (or a reload mid-room) goes straight to that room.
   // Read before the first (idle) state clears the URL.
   const linked = codeFromSearch(loc.search);
+  const showJoined = (s: Extract<ReturnType<typeof join.state.get>, { kind: 'joined-player' | 'joined-spectator' | 'room-full-spectating' }>) => {
+    const host = h('div', { class: 'board-host' });
+    show(s.kind, host);
+    if (s.kind === 'room-full-spectating') { banner.show('This room already has 8 players, so you are watching.'); }
+    const joined = s;
+    // A chunk that will not load, or a board that throws while mounting,
+    // must not leave an empty screen with the seat still held and no way
+    // out: show an end screen whose Back leaves the room.
+    const failed = () => {
+      if (join.state.get() !== joined) { return; }
+      show(
+        joined.kind,
+        renderEnd('board-failed', { reload: () => (d.reload ?? (() => location.reload()))(), retry: toLobby, lobby: toLobby }, joined.code),
+        toLobby,
+      );
+    };
+    (d.loadBoard ?? defaultLoadBoard)().then(
+      (m) => {
+        if (join.state.get() !== joined) { return; }
+        try {
+          board = m.mountBoard(host, { ...joined, spectatorBecauseFull: joined.kind === 'room-full-spectating' }, toLobby, d.config);
+        } catch (e) {
+          console.error('PieceOff: the board failed to start', e);
+          failed();
+        }
+      },
+      (e: unknown) => {
+        console.error('PieceOff: the board did not load', e);
+        failed();
+      },
+    );
+  };
+  const showName = (s: Extract<ReturnType<typeof join.state.get>, { kind: 'asking-name' | 'name-taken' }>) => {
+    show(
+      s.kind,
+      renderNamePrompt({
+        code: s.code,
+        spectator: s.spectator,
+        value: s.kind === 'name-taken' ? s.name : s.suggested,
+        problem: s.kind === 'name-taken' ? s.message : null,
+        submit: (n) => join.submitName(n),
+        back: toLobby,
+      }),
+      toLobby,
+    );
+  };
+  const showChecking = (s: Extract<ReturnType<typeof join.state.get>, { kind: 'checking' }>) => {
+    const note = s.rateLimited
+      ? 'The server is busy. Trying again shortly…'
+      : (s.message ?? 'Connecting…');
+    if (shown === 'checking') {
+      const p = main.querySelector<HTMLElement>('[data-checking-note]');
+      if (p) { p.textContent = note; }
+      return;
+    }
+    show(
+      'checking',
+      h(
+        'section',
+        { class: 'screen screen--checking', 'aria-labelledby': 'po-checking-title', 'aria-busy': 'true' },
+        h('h1', { id: 'po-checking-title' }, s.spectator ? 'Joining to watch ' : 'Joining ', h('code', {}, s.code)),
+        h('p', { class: 'muted', role: 'status', 'aria-live': 'polite', 'data-checking-note': true }, note),
+        h('div', { class: 'actions' }, button('Cancel', toLobby)),
+      ),
+      toLobby,
+    );
+  };
   const unsubscribe = join.state.subscribe((s) => {
     switch (s.kind) {
       case 'idle':
-        if (!linked || shown !== null) setUrl(null);
+        if (!linked || shown !== null) { setUrl(null); }
         showLanding();
         return;
       case 'asking-name':
       case 'name-taken':
-        show(
-          s.kind,
-          renderNamePrompt({
-            code: s.code,
-            spectator: s.spectator,
-            value: s.kind === 'name-taken' ? s.name : s.suggested,
-            problem: s.kind === 'name-taken' ? s.message : null,
-            submit: (n) => join.submitName(n),
-            back: toLobby,
-          }),
-          toLobby,
-        );
+        showName(s);
         return;
-      case 'checking': {
-        const note = s.rateLimited
-          ? 'The server is busy. Trying again shortly…'
-          : (s.message ?? 'Connecting…');
-        if (shown === 'checking') {
-          const p = main.querySelector<HTMLElement>('[data-checking-note]');
-          if (p) p.textContent = note;
-          return;
-        }
-        show(
-          'checking',
-          h(
-            'section',
-            { class: 'screen screen--checking', 'aria-labelledby': 'po-checking-title', 'aria-busy': 'true' },
-            h('h1', { id: 'po-checking-title' }, s.spectator ? 'Joining to watch ' : 'Joining ', h('code', {}, s.code)),
-            h('p', { class: 'muted', role: 'status', 'aria-live': 'polite', 'data-checking-note': true }, note),
-            h('div', { class: 'actions' }, button('Cancel', toLobby)),
-          ),
-          toLobby,
-        );
+      case 'checking':
+        showChecking(s);
         return;
-      }
       case 'joined-player':
       case 'joined-spectator':
-      case 'room-full-spectating': {
-        const host = h('div', { class: 'board-host' });
-        show(s.kind, host);
-        if (s.kind === 'room-full-spectating') banner.show('This room already has 8 players, so you are watching.');
-        const joined = s;
-        // A chunk that will not load, or a board that throws while mounting,
-        // must not leave an empty screen with the seat still held and no way
-        // out: show an end screen whose Back leaves the room.
-        const failed = () => {
-          if (join.state.get() !== joined) return;
-          show(
-            joined.kind,
-            renderEnd('board-failed', { reload: () => (d.reload ?? (() => location.reload()))(), retry: toLobby, lobby: toLobby }, joined.code),
-            toLobby,
-          );
-        };
-        (d.loadBoard ?? defaultLoadBoard)().then(
-          (m) => {
-            if (join.state.get() !== joined) return;
-            try {
-              board = m.mountBoard(host, { ...joined, spectatorBecauseFull: joined.kind === 'room-full-spectating' }, toLobby, d.config);
-            } catch (e) {
-              console.error('PieceOff: the board failed to start', e);
-              failed();
-            }
-          },
-          (e: unknown) => {
-            console.error('PieceOff: the board did not load', e);
-            failed();
-          },
-        );
+      case 'room-full-spectating':
+        showJoined(s);
         return;
-      }
       case 'room-not-found':
         show(
           s.kind,
@@ -335,7 +340,8 @@ export function startApp(d: AppDeps): App {
           ),
           toLobby,
         );
-        return;
+        break;
+      default: break;
     }
   });
 
@@ -347,7 +353,7 @@ export function startApp(d: AppDeps): App {
   };
   d.root.addEventListener('keydown', onKey);
 
-  if (linked) startJoin(linked, {});
+  if (linked) { startJoin(linked, {}); }
 
   return {
     join,
@@ -363,7 +369,7 @@ export function startApp(d: AppDeps): App {
 
 /** Ensure a viewport meta with `viewport-fit=cover` exists (safe-area insets need it). */
 export function ensureViewport(doc: Document = document): void {
-  if (doc.querySelector('meta[name="viewport"]')) return;
+  if (doc.querySelector('meta[name="viewport"]')) { return; }
   const m = doc.createElement('meta');
   m.name = 'viewport';
   m.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
@@ -376,7 +382,7 @@ export function ensureStylesheet(assetBase: string, doc: Document = document): v
   const have = [...doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].some(
     (l) => l.getAttribute('href') === href || l.href.endsWith('/play.css'),
   );
-  if (have) return;
+  if (have) { return; }
   const l = doc.createElement('link');
   l.rel = 'stylesheet';
   l.href = href;
@@ -386,7 +392,7 @@ export function ensureStylesheet(assetBase: string, doc: Document = document): v
 /** Mount the app into `root` (default `#pieceoff-play`), after the core WASM is ready. */
 export async function boot(root?: HTMLElement | null): Promise<App | null> {
   const el = root ?? document.getElementById('pieceoff-play');
-  if (!el) return null;
+  if (!el) { return null; }
   const config = readConfig(window as unknown as { PIECEOFF_WEB_CONFIG?: unknown });
   ensureViewport();
   ensureStylesheet(config.assetBase);

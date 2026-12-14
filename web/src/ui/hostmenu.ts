@@ -170,23 +170,23 @@ export class RoomPanel {
       fact('Chat', s.chat_enabled ? 'On' : 'Off');
     }
     this.renderHost(s);
-    const listed = !!s?.listed;
+    const listed = Boolean(s?.listed);
     this.reportLink.href = reportMailto(code);
-    if (listed && !this.report.isConnected) this.reportBox.append(this.report);
-    else if (!listed && this.report.parentNode) this.report.remove();
+    if (listed && !this.report.isConnected) { this.reportBox.append(this.report); }
+    else if (!listed && this.report.parentNode) { this.report.remove(); }
   }
 
   private renderHost(s: RoomSnapshot | null): void {
-    const show = !!s && this.d.isHost() && !this.d.state.spectator;
+    const show = Boolean(s) && this.d.isHost() && !this.d.state.spectator;
     if (!show || !s) {
-      if (this.host.parentNode) this.host.remove();
+      if (this.host.parentNode) { this.host.remove(); }
       return;
     }
     this.listedBox.checked = s.listed;
     this.chatBox.checked = s.chat_enabled;
     const duration = s.queue[s.current]?.duration_ms ?? 0;
     this.playRow.hidden = duration <= 0;
-    const playing = s.playback.playing;
+    const { playing } = s.playback;
     this.playBtn.textContent = playing ? 'Pause' : 'Play';
     this.playBtn.setAttribute('aria-label', playing ? 'Pause the video for everyone' : 'Play the video for everyone');
     // Names of absent players who still hold holders (desktop releasable_names).
@@ -201,12 +201,12 @@ export class RoomPanel {
       })),
     );
     this.awayList.hidden = away.length === 0;
-    if (!this.host.parentNode) this.hostBox.append(this.host);
+    if (!this.host.parentNode) { this.hostBox.append(this.host); }
   }
 
   private togglePlayback(): void {
     const cur = this.d.state.snapshot();
-    if (!cur) return;
+    if (!cur) { return; }
     const p = cur.playback;
     const dur = cur.queue[cur.current]?.duration_ms ?? 0;
     this.d.sendHost({
@@ -233,8 +233,8 @@ export class RoomPanel {
 
   private release(raw: string): void {
     const name = raw.trim();
-    if (!name) return;
-    if (this.d.sendHost({ type: 'release_name', name })) this.d.status(`Asked to release the name ${name}.`);
+    if (!name) { return; }
+    if (this.d.sendHost({ type: 'release_name', name })) { this.d.status(`Asked to release the name ${name}.`); }
   }
 
   private copy(): void {

@@ -153,6 +153,32 @@ describe('buildMesh', () => {
     expect(mesh.lineIndices.length).toBe(segs * 2);
   });
 
+  it('shared triangulation fills all three 1000-piece cut styles', () => {
+    for (const style of STYLES) {
+      const { snap, out } = fixture(style, 25, 40);
+      const mesh = buildMesh(out, snap, { maxSamples: 80 });
+      try {
+        for (let i = 0; i < snap.pieces.length; i++) {
+          const [v0, vn, f0, fn] = mesh.ranges.subarray(i * 4, i * 4 + 4);
+          expect(fn, `${style} piece ${i}`).toBe((vn - 2) * 3);
+          let polygonArea = 0;
+          let triangleArea = 0;
+          const x = (v: number) => mesh.positions[v * 2];
+          const y = (v: number) => mesh.positions[v * 2 + 1];
+          for (let j = 0; j < vn; j++) {
+            const a = v0 + j, b = v0 + (j + 1) % vn;
+            polygonArea += x(a) * y(b) - x(b) * y(a);
+          }
+          for (let j = f0; j < f0 + fn; j += 3) {
+            const [a, b, c] = mesh.fillIndices.subarray(j, j + 3);
+            triangleArea += Math.abs((x(b) - x(a)) * (y(c) - y(a)) - (y(b) - y(a)) * (x(c) - x(a)));
+          }
+          expect(triangleArea).toBeCloseTo(Math.abs(polygonArea), 2);
+        }
+      } finally { out.free(); }
+    }
+  });
+
   it('fixture_scales_past_core_create_cap', () => {
     const snap = devSnapshot({ rows: 25, cols: 40, sha: SLOW_ORBIT, cut: 'jigsaw', width: 480, height: 320 });
     expect(snap.pieces.length).toBe(1000);

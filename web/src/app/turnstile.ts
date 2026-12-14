@@ -20,7 +20,7 @@ let loading: Promise<TurnstileApi> | null = null;
 /** Load the Turnstile script once; later calls share the same promise. A failed load may be retried. */
 export function loadTurnstile(doc: Document = document): Promise<TurnstileApi> {
   const win = (doc.defaultView ?? globalThis) as unknown as Win;
-  if (win.turnstile) return Promise.resolve(win.turnstile);
+  if (win.turnstile) { return Promise.resolve(win.turnstile); }
   loading ??= new Promise<TurnstileApi>((resolve, reject) => {
     const s = doc.createElement('script');
     s.src = TURNSTILE_SRC;
@@ -36,8 +36,8 @@ export function loadTurnstile(doc: Document = document): Promise<TurnstileApi> {
     };
     s.onload = () => {
       clearTimeout(timer);
-      if (win.turnstile) resolve(win.turnstile);
-      else fail(new Error('Turnstile did not start'));
+      if (win.turnstile) { resolve(win.turnstile); }
+      else { fail(new Error('Turnstile did not start')); }
     };
     s.onerror = () => fail(new Error('Turnstile failed to load'));
     doc.head.append(s);

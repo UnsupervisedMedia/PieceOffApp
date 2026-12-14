@@ -85,7 +85,7 @@ export class CreateForm {
     this.cards = h('div', { class: 'po-catalog', role: 'radiogroup', 'aria-label': 'Pictures' });
     this.cards.addEventListener('change', (e) => {
       const t = e.target as HTMLInputElement;
-      if (t.name !== 'puzzle') return;
+      if (t.name !== 'puzzle') { return; }
       this.select(t.value);
     });
     this.movingNote = h('p', { class: 'muted po-moving-note', role: 'status', 'aria-live': 'polite' });
@@ -190,7 +190,7 @@ export class CreateForm {
     );
 
     this.el.addEventListener('change', (e) => {
-      if ((e.target as HTMLInputElement).name === 'pieces') this.piecesTouched = true;
+      if ((e.target as HTMLInputElement).name === 'pieces') { this.piecesTouched = true; }
       syncLarge();
     });
     this.renderCards();
@@ -198,7 +198,7 @@ export class CreateForm {
 
     this.el.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (!this.ready()) return;
+      if (!this.ready()) { return; }
       const data = new FormData(this.el);
       const sha = this.selected;
       const name = nameInput.value;
@@ -248,7 +248,7 @@ export class CreateForm {
   /** Keep Create disabled for a while (after a 429), so a refused click cannot be hammered. */
   cooldown(ms: number): void {
     this.cooldownUntil = Date.now() + ms;
-    if (this.cooldownTimer) clearTimeout(this.cooldownTimer);
+    if (this.cooldownTimer) { clearTimeout(this.cooldownTimer); }
     this.cooldownTimer = setTimeout(() => {
       this.cooldownTimer = null;
       this.sync();
@@ -257,7 +257,7 @@ export class CreateForm {
   }
 
   destroy(): void {
-    if (this.cooldownTimer) clearTimeout(this.cooldownTimer);
+    if (this.cooldownTimer) { clearTimeout(this.cooldownTimer); }
     this.unsubscribe();
   }
 
@@ -276,7 +276,7 @@ export class CreateForm {
     const p = this.current();
     if (p && !this.piecesTouched) {
       const radio = this.el.querySelector<HTMLInputElement>(`input[name=pieces][value="${defaultPieceCount(p)}"]`);
-      if (radio) radio.checked = true;
+      if (radio) { radio.checked = true; }
     }
     this.el.dispatchEvent(new Event('change'));
     this.note();
@@ -284,19 +284,18 @@ export class CreateForm {
 
   private note(): void {
     const p = this.current();
-    this.movingNote.textContent = !p
-      ? ''
-      : p.kind === 'film'
-        ? 'The picture is a film: it plays while you solve, and has sound (it starts muted).'
-        : 'The picture is a moving loop: it plays while you solve.';
+    if (!p) { this.movingNote.textContent = ''; return; }
+    this.movingNote.textContent = p.kind === 'film'
+      ? 'The picture is a film: it plays while you solve, and has sound (it starts muted).'
+      : 'The picture is a moving loop: it plays while you solve.';
   }
 
   private renderCards(): void {
     const items = this.o.catalog.items();
-    if (!items.some((m) => m.sha256 === this.selected)) this.selected = items[0]?.sha256 ?? '';
+    if (!items.some((m) => m.sha256 === this.selected)) { this.selected = items[0]?.sha256 ?? ''; }
     const shown = filterCatalog(items, this.filter, this.query);
     this.cards.replaceChildren();
-    if (shown.length === 0) this.cards.append(h('p', { class: 'muted' }, 'No pictures match.'));
+    if (shown.length === 0) { this.cards.append(h('p', { class: 'muted' }, 'No pictures match.')); }
     for (const m of shown) {
       const id = uid('puzzle');
       const length = formatDuration(m.durationMs);
@@ -315,12 +314,12 @@ export class CreateForm {
           ),
           m.credit?.attribution
             ? h(
-                'span',
-                { class: 'po-card-credit muted' },
-                m.credit.sourceUrl
-                  ? h('a', { href: m.credit.sourceUrl, target: '_blank', rel: 'noopener noreferrer' }, m.credit.attribution)
-                  : m.credit.attribution,
-              )
+              'span',
+              { class: 'po-card-credit muted' },
+              m.credit.sourceUrl
+                ? h('a', { href: m.credit.sourceUrl, target: '_blank', rel: 'noopener noreferrer' }, m.credit.attribution)
+                : m.credit.attribution,
+            )
             : null,
         ),
       );

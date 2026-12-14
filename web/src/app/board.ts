@@ -53,7 +53,7 @@ import { buildMesh, type Mesh, type OutlineSource } from '../gl/mesh';
 import { OverlayLayers, OverlayModel, type BoardLayout } from '../gl/overlays';
 import { BoardRenderer, type BoardMedia } from '../gl/renderer';
 import { FLAG_HELD, FLAG_PLACED, FLAG_SELECTED } from '../gl/shaders';
-import { GestureMachine, type GestureOptions, type Rect } from '../input/gestures';
+import { wheelPixels, GestureMachine, type GestureOptions, type Rect } from '../input/gestures';
 import { hitTest, type PieceGeom } from '../input/hit';
 import { attachPointerEvents } from '../input/pointer';
 import { builtinAssets, type BuiltinAssets } from '../media/builtin';
@@ -188,14 +188,7 @@ function currentSha(s: RoomSnapshot): string {
 
 export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   const { socket, state } = deps;
-  const now = deps.now ?? (() => Date.now());
-  const timers: Timers = deps.timers ?? {
-    set: (fn, ms) => setTimeout(fn, ms),
-    clear: (hd) => clearTimeout(hd as ReturnType<typeof setTimeout>),
-  };
-  const raf = deps.raf ?? ((cb: FrameRequestCallback) => requestAnimationFrame(cb));
-  const caf = deps.caf ?? ((hd: number) => cancelAnimationFrame(hd));
-  const mm = deps.matchMedia === undefined ? defaultMatchMedia() : deps.matchMedia;
+  const {now, timers, raf, caf, mm} = boardTiming(deps);
   const spectator = () => deps.spectator ?? state.spectator;
   const cleanups: (() => void)[] = [];
   const listen = (t: EventTarget, type: string, fn: EventListener, o?: AddEventListenerOptions) => {
@@ -297,7 +290,7 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   const selection = new Set<number>();
 
   const fit = () => {
-    if (!snap) return;
+    if (!snap) { return; }
     let minX = 0, minY = 0, maxX = snap.width, maxY = snap.height;
     if (layout) {
       const t = layout.tray;
@@ -319,7 +312,7 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   };
 
   const build = (maxSamples: number) => {
-    if (!outline || !snap) return;
+    if (!outline || !snap) { return; }
     const mesh = buildMesh(outline, snap, { maxSamples });
     renderer.setPuzzle(mesh, snap);
     lod?.built(mesh.strides[0] ?? 1);
@@ -360,17 +353,14 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
 
   /** Push every piece whose drawn state changed. */
   const pushPieces = () => {
-    if (!snap) return;
+    if (!snap) { return; }
     const drag = state.localDrag();
     const dragging = drag ? new Set(drag.pieceIds) : null;
     for (const p of state.pieces()) {
       const i = indexOf.get(p.id);
-      if (i === undefined) continue;
-      if ((p.placed || (p.held_by !== null && p.held_by !== state.clientId)) && selection.has(p.id)) selection.delete(p.id);
-      let flags = 0;
-      if (p.placed) flags |= FLAG_PLACED;
-      if (p.held_by !== null || dragging?.has(p.id)) flags |= FLAG_HELD;
-      if (selection.has(p.id)) flags |= FLAG_SELECTED;
+      if (i === undefined) { continue; }
+      if ((p.placed || (p.held_by !== null && p.held_by !== state.clientId)) && selection.has(p.id)) { selection.delete(p.id); }
+      const flags = pieceFlags(p, dragging, selection);
       const rot = p.rotation & 3;
       if (px[i] !== p.x || py[i] !== p.y || pr[i] !== rot || pf[i] !== flags) {
         px[i] = p.x;
@@ -402,26 +392,26 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
     aboutPanel?.remove();
     aboutPanel = null;
     aboutBtn.setAttribute('aria-expanded', 'false');
-    if (had) aboutBtn.focus({ preventScroll: true });
+    if (had) { aboutBtn.focus({ preventScroll: true }); }
   };
   let current: BuiltinAssets | null = null;
   const toggleAbout = () => {
-    if (aboutPanel) return closeAbout();
-    if (!current) return;
+    if (aboutPanel) { closeAbout(); return; }
+    if (!current) { return; }
     aboutPanel = creditsPanel(current, closeAbout);
     section.append(aboutPanel);
     aboutBtn.setAttribute('aria-expanded', 'true');
     aboutPanel.focus({ preventScroll: true });
   };
   const lookup = (sha: string): BuiltinAssets | null => {
-    if (deps.media.assets) return deps.media.assets(sha);
+    if (deps.media.assets) { return deps.media.assets(sha); }
     const p = deps.media.catalog?.resolve(sha);
-    if (p) return { mp4: p.mp4, poster: p.poster, title: p.title, kind: p.kind, credit: p.credit, durationMs: p.durationMs };
+    if (p) { return { mp4: p.mp4, poster: p.poster, title: p.title, kind: p.kind, credit: p.credit, durationMs: p.durationMs }; }
     return builtinAssets(sha, `${deps.media.assetBase}builtin/`);
   };
   const loadMedia = (s: RoomSnapshot) => {
     const sha = currentSha(s);
-    if (sha === mediaSha) return;
+    if (sha === mediaSha) { return; }
     mediaSha = sha;
     closeAbout();
     const assets = lookup(sha);
@@ -450,9 +440,7 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
     video.src = assets.mp4;
     try {
       video.load();
-    } catch {
-      // jsdom / old engines
-    }
+    } catch { /* @preserve jsdom / old engines */ }
     sync.apply(s.playback);
   };
 
@@ -480,10 +468,10 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
     }
     const credits = players.length
       ? h(
-          'ul',
-          { class: 'po-solved-credits' },
-          ...players.map((pl) => h('li', {}, h('span', { class: 'po-solved-name' }, pl.name), h('span', { class: 'po-solved-n' }, `${pl.pieces} piece${pl.pieces === 1 ? '' : 's'}`))),
-        )
+        'ul',
+        { class: 'po-solved-credits' },
+        ...players.map((pl) => h('li', {}, h('span', { class: 'po-solved-name' }, pl.name), h('span', { class: 'po-solved-n' }, `${pl.pieces} piece${pl.pieces === 1 ? '' : 's'}`))),
+      )
       : null;
     const keep = button('Admire it', hideSolved, { class: 'btn btn--primary btn--big', 'data-act': 'solved-dismiss' });
     solved.replaceChildren(
@@ -501,16 +489,16 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
     keep.focus();
   };
   solved.addEventListener('keydown', (e) => {
-    if ((e as KeyboardEvent).key === 'Escape') hideSolved();
+    if ((e as KeyboardEvent).key === 'Escape') { hideSolved(); }
   });
   clock.onTick((r) => {
-    const snap = state.snapshot();
-    const finished = snap ? snap.stats.finished : false;
+    const currentSnapshot = state.snapshot();
+    const finished = currentSnapshot ? currentSnapshot.stats.finished : false;
     clockEl.textContent = finished ? `\u2713 ${r.text}` : r.text;
     clockEl.classList.toggle('is-solved', finished);
-    if (!snap) return;
-    if (finished && wasFinished === false) showSolved(r.text);
-    if (!finished) hideSolved();
+    if (!currentSnapshot) { return; }
+    if (finished && wasFinished === false) { showSolved(r.text); }
+    if (!finished) { hideSolved(); }
     wasFinished = finished;
   });
   const restartClock = () => clock.restart();
@@ -520,7 +508,7 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   const showToast = (text: string) => {
     toast.textContent = text;
     toast.hidden = false;
-    if (toastTimer !== null) timers.clear(toastTimer);
+    if (toastTimer !== null) { timers.clear(toastTimer); }
     toastTimer = timers.set(() => {
       toastTimer = null;
       toast.hidden = true;
@@ -582,15 +570,15 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
 
   const grabbable = (id: number): boolean => {
     const p = state.piece(id);
-    return !!p && !p.placed && (p.held_by === null || p.held_by === state.clientId);
+    return p !== undefined && !p.placed && (p.held_by === null || p.held_by === state.clientId);
   };
 
   const hit = (sx: number, sy: number, tolPx: number): number | null => {
-    if (spectator() || !snap) return null;
+    if (spectator() || !snap) { return null; }
     const list: PieceGeom[] = [];
     for (const p of state.pieces()) {
       const i = indexOf.get(p.id);
-      if (i === undefined || !grabbable(p.id)) continue;
+      if (i === undefined || !grabbable(p.id)) { continue; }
       const g = geoms[i];
       g.x = p.x;
       g.y = p.y;
@@ -603,7 +591,7 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   };
 
   const sendDrop = (d: Drag, x: number, y: number) => {
-    if (d.paused && !d.confirmed) expectedNotHolding.push(now() + NOT_HOLDING_TTL_MS);
+    if (d.paused && !d.confirmed) { expectedNotHolding.push(now() + NOT_HOLDING_TTL_MS); }
     socket.send(
       d.multi
         ? { type: 'drag_end_selection', anchor_piece_id: d.anchor, x, y }
@@ -615,10 +603,10 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   const finishDrag = (cancelled: boolean) => {
     const d = drag;
     drag = null;
-    if (!d || d.dead) return updateTurnButtons();
+    if (!d || d.dead) { updateTurnButtons(); return; }
     if (cancelled) {
       // No drag-abort in the protocol: put it down where it started.
-      if (state.localDrag()) state.dragTo(d.ox, d.oy);
+      if (state.localDrag()) { state.dragTo(d.ox, d.oy); }
       d.x = d.ox;
       d.y = d.oy;
       sendDrop(d, d.ox, d.oy);
@@ -631,13 +619,13 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   /** A held, granted, live drag in a room that turns its pieces. */
   const canTurn = (): boolean => {
     const d = drag;
-    return !!d && !d.dead && !d.paused && d.confirmed && !!state.localDrag() && state.snapshot()?.difficulty.rotation === true;
+    return d !== null && !d.dead && !d.paused && d.confirmed && Boolean(state.localDrag()) && state.snapshot()?.difficulty.rotation === true;
   };
 
   const turn = (turns: 1 | -1) => {
     const d = drag;
-    if (!d || !canTurn()) return;
-    if (socket.send({ type: 'rotate_selection', anchor_piece_id: d.anchor, quarter_turns: turns })) state.turnDrag(turns);
+    if (!d || !canTurn()) { return; }
+    if (socket.send({ type: 'rotate_selection', anchor_piece_id: d.anchor, quarter_turns: turns })) { state.turnDrag(turns); }
   };
 
   const updateTurnButtons = () => {
@@ -647,12 +635,12 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   };
 
   const selectRect = (r: Rect, additive: boolean) => {
-    if (!snap) return;
-    if (!additive) selection.clear();
+    if (!snap) { return; }
+    if (!additive) { selection.clear(); }
     for (const p of state.pieces()) {
       const x = p.x + cw / 2;
       const y = p.y + ch / 2;
-      if (x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h && grabbable(p.id)) selection.add(p.id);
+      if (x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h && grabbable(p.id)) { selection.add(p.id); }
     }
     pushPieces();
   };
@@ -663,9 +651,9 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
       toTable: (sx, sy) => camera.toTable(sx, sy),
       dragStart(id, tx, ty) {
         const p = state.piece(id);
-        if (!p || spectator()) return;
+        if (!p || spectator()) { return; }
         const multi = selection.has(id) && selection.size > 1;
-        if (!selection.has(id)) selection.clear();
+        if (!selection.has(id)) { selection.clear(); }
         let ids: number[] | undefined;
         let ok: boolean;
         if (multi) {
@@ -677,16 +665,16 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
           ok = socket.send({ type: 'drag_start', piece_id: id });
         }
         drag = { anchor: id, multi, dx: tx - p.x, dy: ty - p.y, ox: p.x, oy: p.y, x: p.x, y: p.y, confirmed: false, paused: false, dead: !ok, ids };
-        if (ok) state.beginDrag(id, ids);
+        if (ok) { state.beginDrag(id, ids); }
         updateTurnButtons();
       },
       dragMove(tx, ty) {
         const d = drag;
-        if (!d || d.dead) return;
+        if (!d || d.dead) { return; }
         d.x = tx - d.dx;
         d.y = ty - d.dy;
-        if (d.paused) return; // remembered for a revive; nothing to the server yet
-        if (state.localDrag()) state.dragTo(d.x, d.y);
+        if (d.paused) { return; } // remembered for a revive; nothing to the server yet
+        if (state.localDrag()) { state.dragTo(d.x, d.y); }
         socket.send(
           d.multi
             ? { type: 'move_selection', anchor_piece_id: d.anchor, x: d.x, y: d.y }
@@ -708,15 +696,15 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
         moved();
       },
       toggleSelect(id) {
-        if (!grabbable(id)) return;
-        if (selection.has(id)) selection.delete(id);
-        else selection.add(id);
+        if (!grabbable(id)) { return; }
+        if (selection.has(id)) { selection.delete(id); }
+        else { selection.add(id); }
         pushPieces();
       },
       rubberBand: (r) => overlays.setRubber(r),
       selectRect,
       ping(tx, ty) {
-        if (spectator() || !inScene(tx, ty)) return;
+        if (spectator() || !inScene(tx, ty)) { return; }
         socket.send({ type: 'ping', x: tx, y: ty });
       },
     },
@@ -725,28 +713,28 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   const detachPointer = attachPointerEvents(glCanvas, machine, camera);
 
   const selectCbs: ((on: boolean) => void)[] = [];
-  if (deps.onSelectModeChange) selectCbs.push(deps.onSelectModeChange);
+  if (deps.onSelectModeChange) { selectCbs.push(deps.onSelectModeChange); }
   const setSelectMode = (on: boolean) => {
-    if (machine.selecting === on) return;
+    if (machine.selecting === on) { return; }
     machine.setSelectMode(on);
     selectBtn.setAttribute('aria-pressed', String(on));
     selectBtn.classList.toggle('is-on', on);
-    for (const cb of [...selectCbs]) cb(on);
+    for (const cb of [...selectCbs]) { cb(on); }
   };
 
   // ---- own cursor ----
   let cursorShown = false;
   const inScene = (x: number, y: number) => {
     const s = layout?.scene;
-    return !!s && Number.isFinite(x) && Number.isFinite(y) && x >= s.min_x && x <= s.max_x && y >= s.min_y && y <= s.max_y;
+    return s !== undefined && Number.isFinite(x) && Number.isFinite(y) && x >= s.min_x && x <= s.max_x && y >= s.min_y && y <= s.max_y;
   };
   const hideCursor = () => {
-    if (!cursorShown) return;
+    if (!cursorShown) { return; }
     cursorShown = false;
     socket.send({ type: 'cursor_hidden' });
   };
   listen(glCanvas, 'pointermove', ((e: PointerEvent) => {
-    if (spectator()) return;
+    if (spectator()) { return; }
     const r = glCanvas.getBoundingClientRect();
     const [tx, ty] = camera.toTable(e.clientX - r.left, e.clientY - r.top);
     if (inScene(tx, ty)) {
@@ -763,34 +751,36 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   // machine's cancel, which drops the piece where it started. Only the
   // window's own blur counts, never an element's inside the page.
   const endDragOnLeave = () => {
-    if (drag) machine.reset();
+    if (drag) { machine.reset(); }
   };
   listen(window, 'blur', ((e: Event) => {
-    if (!(e.target instanceof Element)) endDragOnLeave();
+    if (!(e.target instanceof Element)) { endDragOnLeave(); }
   }) as EventListener);
   listen(document, 'visibilitychange', () => {
-    if (document.visibilityState === 'hidden') endDragOnLeave();
+    if (document.visibilityState === 'hidden') { endDragOnLeave(); }
     // A hidden tab stops decoding, sound and downloading; shown again it rejoins the room clock.
     sync.setHidden(document.visibilityState === 'hidden');
   });
   // The element's own view of the network: re-evaluate at once instead of at the next tick.
-  for (const type of ['waiting', 'stalled', 'playing', 'canplay', 'seeked']) listen(video, type, () => {
-    if (type === 'playing') sync.recovered();
-    sync.check();
-  });
+  for (const type of ['waiting', 'stalled', 'playing', 'canplay', 'seeked']) {
+listen(video, type, () => {
+      if (type === 'playing') { sync.recovered(); }
+      sync.check();
+    });
+}
   listen(video, 'error', () => {
-    if (!video.getAttribute('src')) return;
+    if (!video.getAttribute('src')) { return; }
     bufferEl.hidden = true;
-    if (!sync.recover()) showToast('The video could not be played. The picture stays as a still.');
+    if (!sync.recover()) { showToast('The video could not be played. The picture stays as a still.'); }
   });
   // A room that was never started (the web host creates it paused at 0) starts its
   // picture when its host arrives, once: a moving picture is the point of a film room.
   // The host's later pause or seek sets a change time, so it never fires again.
   let autostarted = false;
   const maybeAutostart = (s: RoomSnapshot) => {
-    if (autostarted || spectator() || state.clientId === null || state.clientId !== s.host_id) return;
+    if (autostarted || spectator() || state.clientId === null || state.clientId !== s.host_id) { return; }
     const p = s.playback;
-    if (p.playing || p.changed_at_ms !== 0 || p.position_ms !== 0 || (s.queue[s.current]?.duration_ms ?? 0) <= 0) return;
+    if (p.playing || p.changed_at_ms !== 0 || p.position_ms !== 0 || (s.queue[s.current]?.duration_ms ?? 0) <= 0) { return; }
     autostarted = true;
     socket.send({ type: 'set_playback', playing: true, position_ms: 0, rate: p.rate > 0 ? p.rate : 1, loop_start_ms: 0, loop_end_ms: 0 });
   };
@@ -819,8 +809,7 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
     }
     e.preventDefault();
     e.stopPropagation();
-    const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? Math.max(1, camera.viewH) : 1);
-    wheelCarry += px;
+    wheelCarry += wheelPixels(e.deltaY, e.deltaMode, Math.max(1, camera.viewH));
     if (Math.abs(wheelCarry) >= WHEEL_PX_PER_TURN) {
       const t: 1 | -1 = wheelCarry > 0 ? 1 : -1;
       wheelCarry = 0;
@@ -832,7 +821,7 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   const resize = () => {
     renderer.resize();
     overlays.resize(stage.clientWidth || camera.viewW, stage.clientHeight || camera.viewH);
-    if (!userMoved && fitted) fit();
+    if (!userMoved && fitted) { fit(); }
     viewChanged();
   };
   let observer: ResizeObserver | null = null;
@@ -843,62 +832,53 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
   cleanups.push(watchDpr(mm, resize));
 
   // ---- the room ----
-  const onMessage = (m: ServerMessage | null) => {
-    const s = state.snapshot();
-    if (!s) return;
-    if (s !== snap) {
-      if (puzzleKey(s) !== key) loadPuzzle(s);
-      else {
-        snap = s;
-        loadMedia(s);
+  const leasedToUs = (p: { held_by: string | null } | undefined): boolean => p !== undefined && p.held_by !== null && p.held_by === state.clientId;
+
+  const reconcileDrag = (m: ServerMessage, d: Drag, quiet: boolean) => {
+    if (m.type === 'welcome') {
+      d.dead = true; // a reconnect: the old lease is gone
+      updateTurnButtons();
+    } else if (m.type === 'snapshot') {
+      // Sent mid-drag when a peer joins or leaves or the clock changes; it
+      // replaces RoomState and its overlay. Still ours: put the overlay
+      // back now. Not granted yet: the grant revives it (below).
+      const a = m.snapshot.pieces.find((p) => p.id === d.anchor);
+      if (leasedToUs(a)) {
+        d.confirmed = true;
+        if (!d.paused) { revive(d); }
+      }
+    } else if (m.type === 'pieces_changed' && m.pieces.some((p) => p.id === d.anchor && leasedToUs(p))) {
+      d.confirmed = true;
+      if (d.paused || !state.localDrag()) { revive(d); }
+      else { updateTurnButtons(); }
+    } else if (m.type === 'error' && !d.confirmed) {
+      if (quiet) {
+        // Not about this drag: undo RoomState's revert.
+        if (!d.paused && !state.localDrag()) {
+          state.beginDrag(d.anchor, d.ids);
+          state.dragTo(d.x, d.y);
+        }
+      } else {
+        d.paused = true;
+        updateTurnButtons();
       }
     }
-    if (s.holders !== holdersRef) {
-      holdersRef = s.holders;
-      overlays.setHolders(s.holders);
-    }
-    pushPieces();
-    if (!m) return;
-    const d = drag;
+  };
+
+  const consumeExpectedError = (m: ServerMessage): boolean => {
     let quiet = false;
     if (m.type === 'error' && isNotHolding(m.message)) {
       const t = now();
-      while (expectedNotHolding.length && expectedNotHolding[0] < t) expectedNotHolding.shift();
+      while (expectedNotHolding.length && expectedNotHolding[0] < t) { expectedNotHolding.shift(); }
       if (expectedNotHolding.length) {
         expectedNotHolding.shift();
         quiet = true; // the answer to a drop after a refused pickup
       }
     }
-    if (d && !d.dead) {
-      if (m.type === 'welcome') {
-        d.dead = true; // a reconnect: the old lease is gone
-        updateTurnButtons();
-      } else if (m.type === 'snapshot') {
-        // Sent mid-drag when a peer joins or leaves or the clock changes; it
-        // replaces RoomState and its overlay. Still ours: put the overlay
-        // back now. Not granted yet: the grant revives it (below).
-        const a = m.snapshot.pieces.find((p) => p.id === d.anchor);
-        if (a && a.held_by !== null && a.held_by === state.clientId) {
-          d.confirmed = true;
-          if (!d.paused) revive(d);
-        }
-      } else if (m.type === 'pieces_changed' && m.pieces.some((p) => p.id === d.anchor && p.held_by !== null && p.held_by === state.clientId)) {
-        d.confirmed = true;
-        if (d.paused || !state.localDrag()) revive(d);
-        else updateTurnButtons();
-      } else if (m.type === 'error' && !d.confirmed) {
-        if (quiet) {
-          // Not about this drag: undo RoomState's revert.
-          if (!d.paused && !state.localDrag()) {
-            state.beginDrag(d.anchor, d.ids);
-            state.dragTo(d.x, d.y);
-          }
-        } else {
-          d.paused = true;
-          updateTurnButtons();
-        }
-      }
-    }
+    return quiet;
+  };
+
+  const presentMessage = (m: ServerMessage, s: RoomSnapshot, quiet: boolean) => {
     switch (m.type) {
       case 'welcome':
       case 'snapshot':
@@ -910,7 +890,7 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
         sync.apply(m.playback);
         break;
       case 'pieces_changed':
-        if (m.stats) restartClock();
+        if (m.stats) { restartClock(); }
         break;
       case 'cursor':
       case 'cursor_hidden':
@@ -921,17 +901,40 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
         overlays.requestDraw('over');
         break;
       case 'error':
-        if (!quiet) showToast(m.message);
+        if (!quiet) { showToast(m.message); }
         break;
       default:
         break;
     }
   };
+
+  const onMessage = (m: ServerMessage | null) => {
+    const s = state.snapshot();
+    if (!s) { return; }
+    if (s !== snap) {
+      if (puzzleKey(s) !== key) { loadPuzzle(s); }
+      else {
+        snap = s;
+        loadMedia(s);
+      }
+    }
+    if (s.holders !== holdersRef) {
+      holdersRef = s.holders;
+      overlays.setHolders(s.holders);
+    }
+    pushPieces();
+    if (!m) { return; }
+    const d = drag;
+    let quiet = false;
+    quiet = consumeExpectedError(m);
+    if (d && !d.dead) { reconcileDrag(m, d, quiet); }
+    presentMessage(m, s, quiet);
+  };
   cleanups.push(state.onChange(onMessage));
   cleanups.push(
     socket.onState((st) => {
-      if (st !== 'open' && drag) drag.dead = true; // the server expires our leases
-      netEl.textContent = st === 'open' ? '' : st === 'fatal' ? 'Disconnected' : 'Reconnecting…';
+      if (st !== 'open' && drag) { drag.dead = true; } // the server expires our leases
+      netEl.textContent = connectionLabel(st);
       overlays.requestDraw('over');
     }),
   );
@@ -966,21 +969,21 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
       selectCbs.push(cb);
       return () => {
         const i = selectCbs.indexOf(cb);
-        if (i >= 0) selectCbs.splice(i, 1);
+        if (i >= 0) { selectCbs.splice(i, 1); }
       };
     },
     destroy() {
-      if (destroyed) return;
+      if (destroyed) { return; }
       destroyed = true;
       // Let go of a held piece first (drag_end at its origin), while the room is still wired.
       detachPointer();
       machine.destroy();
       hideCursor();
-      for (const c of cleanups.splice(0)) c();
+      for (const c of cleanups.splice(0)) { c(); }
       observer?.disconnect();
       observer = null;
       clock.dispose();
-      if (toastTimer !== null) timers.clear(toastTimer);
+      if (toastTimer !== null) { timers.clear(toastTimer); }
       toastTimer = null;
       lod?.dispose();
       sync.dispose();
@@ -990,9 +993,7 @@ export function mountBoard(root: HTMLElement, deps: BoardDeps): BoardHandle {
         video.pause();
         video.removeAttribute('src');
         video.load();
-      } catch {
-        // already gone
-      }
+      } catch { /* @preserve already gone */ }
       selectCbs.length = 0;
       section.remove();
     },
@@ -1052,6 +1053,31 @@ function installTestProbe(board: BoardHandle, state: RoomState): () => void {
   const w = window as unknown as { __pieceoffTest?: TestProbe };
   w.__pieceoffTest = probe;
   return () => {
-    if (w.__pieceoffTest === probe) delete w.__pieceoffTest;
+    if (w.__pieceoffTest === probe) { delete w.__pieceoffTest; }
   };
+}
+
+function connectionLabel(st: string): string {
+  if (st === 'open') { return ''; }
+  return st === 'fatal' ? 'Disconnected' : 'Reconnecting…';
+}
+
+function pieceFlags(p: { placed: boolean; held_by: string | null; id: number }, dragging: Set<number> | null, selection: Set<number>): number {
+  let flags = 0;
+  if (p.placed) { flags |= FLAG_PLACED; }
+  if (p.held_by !== null || dragging?.has(p.id)) { flags |= FLAG_HELD; }
+  if (selection.has(p.id)) { flags |= FLAG_SELECTED; }
+  return flags;
+}
+
+function boardTiming(deps: BoardDeps) {
+  const now = deps.now ?? (() => Date.now());
+  const timers: Timers = deps.timers ?? {
+    set: (fn, ms) => setTimeout(fn, ms),
+    clear: (hd) => clearTimeout(hd as ReturnType<typeof setTimeout>),
+  };
+  const raf = deps.raf ?? ((cb: FrameRequestCallback) => requestAnimationFrame(cb));
+  const caf = deps.caf ?? ((hd: number) => cancelAnimationFrame(hd));
+  const mm = deps.matchMedia === undefined ? defaultMatchMedia() : deps.matchMedia;
+  return {now, timers, raf, caf, mm};
 }

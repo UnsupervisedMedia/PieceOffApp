@@ -69,17 +69,17 @@ export interface SyncTimers {
 
 /** Loop window [start, end) in ms: loop in/out when set, else the whole clip. */
 function loopWindow(p: PlaybackState, durationMs: number): [number, number] {
-  if (p.loop_end_ms > p.loop_start_ms) return [p.loop_start_ms, p.loop_end_ms];
+  if (p.loop_end_ms > p.loop_start_ms) { return [p.loop_start_ms, p.loop_end_ms]; }
   return [0, durationMs];
 }
 
 /** Where the room's playback is at server time `serverNowMs`, wrapped into the loop. */
 export function targetPositionMs(p: PlaybackState, serverNowMs: number, durationMs: number): number {
   let pos = p.position_ms;
-  if (p.playing) pos += Math.max(0, serverNowMs - p.changed_at_ms) * p.rate;
+  if (p.playing) { pos += Math.max(0, serverNowMs - p.changed_at_ms) * p.rate; }
   const [start, end] = loopWindow(p, durationMs);
   const span = end - start;
-  if (span > 0 && pos >= end) pos = start + ((pos - start) % span);
+  if (span > 0 && pos >= end) { pos = start + ((pos - start) % span); }
   return pos;
 }
 
@@ -89,7 +89,7 @@ export function loopDriftMs(currentMs: number, targetMs: number, start: number, 
   let d = currentMs - targetMs;
   if (span > 0) {
     d = ((d % span) + span) % span;
-    if (d > span / 2) d -= span;
+    if (d > span / 2) { d -= span; }
   }
   return d;
 }
@@ -127,11 +127,11 @@ export class MediaSync {
 
   /** The room's playback changed (welcome, snapshot, playback_changed). */
   apply(p: PlaybackState): void {
-    if (this.disposed) return;
+    if (this.disposed) { return; }
     this.playback = p;
     this.baseRate = Math.min(2, Math.max(0.25, Number.isFinite(p.rate) ? p.rate : 1));
     this.trimmed = false;
-    if (this.video.playbackRate !== this.baseRate) this.video.playbackRate = this.baseRate;
+    if (this.video.playbackRate !== this.baseRate) { this.video.playbackRate = this.baseRate; }
     // A pause, resume, seek or rate change from the room is a fresh position: correct it at once.
     this.lastSeekAt = Number.NEGATIVE_INFINITY;
     this.check();
@@ -142,10 +142,10 @@ export class MediaSync {
 
   /** The tab was hidden or shown: a hidden tab stops decoding, sound and downloading. */
   setHidden(hidden: boolean): void {
-    if (this.disposed || this.hidden === hidden) return;
+    if (this.disposed || this.hidden === hidden) { return; }
     this.hidden = hidden;
     if (hidden) {
-      if (!this.video.paused) this.video.pause();
+      if (!this.video.paused) { this.video.pause(); }
       this.setBuffering(false);
     } else {
       this.lastSeekAt = Number.NEGATIVE_INFINITY;
@@ -157,11 +157,10 @@ export class MediaSync {
   check(): void {
     const p = this.playback;
     const v = this.video;
-    if (!p || this.disposed || this.hidden) return;
-    if (p.playing && v.paused) this.play();
-    else if (!p.playing && !v.paused) v.pause();
+    if (!p || this.disposed || this.hidden) { return; }
+    this.matchPlaying(p.playing);
     const duration = v.duration * 1000;
-    if (v.readyState < 1 || !Number.isFinite(duration) || duration <= 0 || v.seeking) {
+    if (!this.readyForCorrection(duration)) {
       this.setBuffering(p.playing && v.readyState < 1 && !v.paused);
       return;
     }
@@ -173,11 +172,26 @@ export class MediaSync {
     const outside = current < start || current >= end;
     const drift = loopDriftMs(current, target, start, end);
     if (!this.film) {
-      if (outside || Math.abs(drift) > DRIFT_RESYNC_MS) v.currentTime = target / 1000;
+      if (outside || Math.abs(drift) > DRIFT_RESYNC_MS) { v.currentTime = target / 1000; }
       return;
     }
+    this.correctFilm(p, { waiting, target, outside, drift });
+  }
+
+  private matchPlaying(playing: boolean): void {
+    if (playing && this.video.paused) { this.play(); }
+    else if (!playing && !this.video.paused) { this.video.pause(); }
+  }
+
+  private readyForCorrection(duration: number): boolean {
+    return this.video.readyState >= 1 && Number.isFinite(duration) && duration > 0 && !this.video.seeking;
+  }
+
+  private correctFilm(p: PlaybackState, correction: { waiting: boolean; target: number; outside: boolean; drift: number }): void {
+    const v = this.video;
+    const { waiting, target, outside, drift } = correction;
     // Film: a stalled element catches up with one seek when data arrives.
-    if (waiting && this.joined) return;
+    if (waiting && this.joined) { return; }
     const now = this.now();
     const cooled = now - this.lastSeekAt >= FILM_SEEK_COOLDOWN_MS;
     const abs = Math.abs(drift);
@@ -189,11 +203,16 @@ export class MediaSync {
       return;
     }
     this.joined = true;
-    if (!p.playing) return;
+    if (!p.playing) { return; }
+    this.trimRate(drift, abs);
+  }
+
+  private trimRate(drift: number, abs: number): void {
+    const v = this.video;
     if (abs > FILM_SOFT_MS) {
       // Ahead: slow down; behind: speed up. Trimmed until back inside the release band.
       const rate = this.baseRate * (drift > 0 ? 1 - FILM_RATE_TRIM : 1 + FILM_RATE_TRIM);
-      if (v.playbackRate !== rate) v.playbackRate = rate;
+      if (v.playbackRate !== rate) { v.playbackRate = rate; }
       this.trimmed = true;
     } else if (this.trimmed && abs < FILM_SOFT_RELEASE_MS) {
       this.restoreRate();
@@ -201,34 +220,32 @@ export class MediaSync {
   }
 
   private restoreRate(): void {
-    if (this.trimmed || this.video.playbackRate !== this.baseRate) this.video.playbackRate = this.baseRate;
+    if (this.trimmed || this.video.playbackRate !== this.baseRate) { this.video.playbackRate = this.baseRate; }
     this.trimmed = false;
   }
 
   private setBuffering(b: boolean): void {
-    if (this.buffering === b) return;
+    if (this.buffering === b) { return; }
     this.buffering = b;
     this.onBuffering?.(b);
   }
 
   /** A user gesture: retry a play() the browser refused earlier. */
   nudge(): void {
-    if (this.playback?.playing && this.video.paused && !this.hidden) this.play();
+    if (this.playback?.playing && this.video.paused && !this.hidden) { this.play(); }
   }
 
   /** The element reported an error: reload after a pause, a few times, then give up (the poster stays). */
   recover(): boolean {
-    if (this.disposed || this.errors >= MAX_RECOVERIES || !this.timers || this.retryTimer !== null) return false;
+    if (this.disposed || this.errors >= MAX_RECOVERIES || !this.timers || this.retryTimer !== null) { return false; }
     this.errors++;
     this.retryTimer = this.timers.set(() => {
       this.retryTimer = null;
-      if (this.disposed) return;
+      if (this.disposed) { return; }
       this.joined = false;
       try {
         this.video.load?.();
-      } catch {
-        // not reloadable
-      }
+      } catch { /* @preserve not reloadable */ }
       this.check();
     }, RECOVER_DELAY_MS * this.errors);
     return true;
@@ -241,8 +258,8 @@ export class MediaSync {
 
   dispose(): void {
     this.disposed = true;
-    if (this.timer !== null) this.timers?.clear(this.timer);
-    if (this.retryTimer !== null) this.timers?.clear(this.retryTimer);
+    if (this.timer !== null) { this.timers?.clear(this.timer); }
+    if (this.retryTimer !== null) { this.timers?.clear(this.retryTimer); }
     this.timer = null;
     this.retryTimer = null;
   }
@@ -250,14 +267,12 @@ export class MediaSync {
   private play(): void {
     try {
       const r = this.video.play();
-      if (r && typeof r.catch === 'function') r.catch(() => undefined); // autoplay refused: nudge() retries
-    } catch {
-      // not playable (yet)
-    }
+      if (r && typeof r.catch === 'function') { r.catch(() => undefined); } // autoplay refused: nudge() retries
+    } catch { /* @preserve not playable (yet) */ }
   }
 
   private arm(): void {
-    if (!this.timers || this.timer !== null || this.disposed) return;
+    if (!this.timers || this.timer !== null || this.disposed) { return; }
     this.timer = this.timers.set(() => {
       this.timer = null;
       this.check();

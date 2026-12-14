@@ -23,9 +23,9 @@ function toLocal(g: PieceGeom, tx: number, ty: number): [number, number] {
   let ly = ty - g.y - g.pivotY;
   const r = g.rotation & 3;
   // Inverse of the shader's forward turn.
-  if (r === 1) [lx, ly] = [ly, -lx];
-  else if (r === 2) [lx, ly] = [-lx, -ly];
-  else if (r === 3) [lx, ly] = [-ly, lx];
+  if (r === 1) { [lx, ly] = [ly, -lx]; }
+  else if (r === 2) { [lx, ly] = [-lx, -ly]; }
+  else if (r === 3) { [lx, ly] = [-ly, lx]; }
   return [lx + g.pivotX, ly + g.pivotY];
 }
 
@@ -35,7 +35,7 @@ function inside(p: ArrayLike<number>, x: number, y: number): boolean {
   const n = p.length;
   for (let k = 0, j = n - 2; k < n; j = k, k += 2) {
     const xi = p[k], yi = p[k + 1], xj = p[j], yj = p[j + 1];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) { hit = !hit; }
   }
   return hit;
 }
@@ -50,10 +50,10 @@ function edgeDist2(p: ArrayLike<number>, x: number, y: number, limit2: number): 
     const dx = bx - ax, dy = by - ay;
     const len2 = dx * dx + dy * dy;
     let t = len2 > 0 ? ((x - ax) * dx + (y - ay) * dy) / len2 : 0;
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    t = Math.max(0, Math.min(1, t));
     const ex = ax + t * dx - x, ey = ay + t * dy - y;
     const d2 = ex * ex + ey * ey;
-    if (d2 < best) best = d2;
+    if (d2 < best) { best = d2; }
   }
   return best <= limit2 ? best : Infinity;
 }
@@ -62,10 +62,10 @@ function bbox(p: ArrayLike<number>): [number, number, number, number] {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (let k = 0; k < p.length; k += 2) {
     const x = p[k], y = p[k + 1];
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
+    if (x < minX) { minX = x; }
+    if (x > maxX) { maxX = x; }
+    if (y < minY) { minY = y; }
+    if (y > maxY) { maxY = y; }
   }
   return [minX, minY, maxX, maxY];
 }
@@ -86,18 +86,22 @@ export function hitTest(pieces: PieceGeom[], tx: number, ty: number, tolerance: 
   for (const g of pieces) {
     const [lx, ly] = toLocal(g, tx, ty);
     const [minX, minY, maxX, maxY] = bbox(g.points);
-    if (lx < minX - tol || ly < minY - tol || lx > maxX + tol || ly > maxY + tol) continue;
+    if (outsideBounds([lx, ly], [minX, minY, maxX, maxY], tol)) { continue; }
     if (inside(g.points, lx, ly)) {
-      if (!best || g.depth > best.depth) best = g;
+      if (!best || g.depth > best.depth) { best = g; }
       continue;
     }
-    if (best || tol === 0) continue;
+    if (best || tol === 0) { continue; }
     const d2 = edgeDist2(g.points, lx, ly, tol2);
     if (d2 < nearD2 || (d2 === nearD2 && near && g.depth > near.depth)) {
       near = g;
       nearD2 = d2;
     }
   }
-  if (best) return best.id;
+  if (best) { return best.id; }
   return near ? near.id : null;
+}
+
+function outsideBounds([x, y]: [number, number], [minX, minY, maxX, maxY]: [number, number, number, number], tolerance: number): boolean {
+  return x < minX - tolerance || y < minY - tolerance || x > maxX + tolerance || y > maxY + tolerance;
 }
