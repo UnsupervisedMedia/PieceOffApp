@@ -55,21 +55,21 @@ export function attachPointerEvents(el: HTMLElement, machine: PointerTarget, cam
     try {
       el.setPointerCapture(e.pointerId);
     } catch {
-      /* pointer already gone */
+      /* @preserve pointer already gone */
     }
     active.add(e.pointerId);
     machine.pointerDown(sample(e));
   };
   const move = (e: PointerEvent) => {
-    if (active.has(e.pointerId)) machine.pointerMove(sample(e));
+    if (active.has(e.pointerId)) { machine.pointerMove(sample(e)); }
   };
   const up = (e: PointerEvent) => {
-    if (!active.delete(e.pointerId)) return;
+    if (!active.delete(e.pointerId)) { return; }
     machine.pointerUp(sample(e));
   };
   // pointercancel, or capture lost without an up (element removed, etc.).
   const cancel = (e: PointerEvent) => {
-    if (!active.delete(e.pointerId)) return;
+    if (!active.delete(e.pointerId)) { return; }
     machine.pointerCancel(sample(e));
   };
   const wheel = (e: WheelEvent) => {
@@ -79,13 +79,13 @@ export function attachPointerEvents(el: HTMLElement, machine: PointerTarget, cam
   };
   const noMenu = (e: Event) => e.preventDefault();
   const keyDown = (e: KeyboardEvent) => {
-    if (e.code !== 'Space' || typing(e.target)) return;
-    if (!e.repeat) machine.setSpaceHeld(true);
+    if (e.code !== 'Space' || typing(e.target)) { return; }
+    if (!e.repeat) { machine.setSpaceHeld(true); }
     // Stop the page scrolling, but leave space on focused buttons alone.
-    if (e.target === el || e.target === document.body) e.preventDefault();
+    if (e.target === el || e.target === document.body) { e.preventDefault(); }
   };
   const keyUp = (e: KeyboardEvent) => {
-    if (e.code === 'Space' && !typing(e.target)) machine.setSpaceHeld(false);
+    if (e.code === 'Space' && !typing(e.target)) { machine.setSpaceHeld(false); }
   };
   const blur = () => machine.setSpaceHeld(false);
 
@@ -103,9 +103,9 @@ export function attachPointerEvents(el: HTMLElement, machine: PointerTarget, cam
     [window, 'keyup', keyUp as EventListener],
     [window, 'blur', blur],
   ];
-  for (const [t, n, f, o] of on) t.addEventListener(n, f, o);
+  for (const [t, n, f, o] of on) { t.addEventListener(n, f, o); }
   return () => {
-    for (const [t, n, f] of on) t.removeEventListener(n, f);
+    for (const [t, n, f] of on) { t.removeEventListener(n, f); }
     active.clear();
     machine.reset();
   };

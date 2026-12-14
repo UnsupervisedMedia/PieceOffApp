@@ -56,6 +56,6 @@ export function renderNamePrompt(o: NamePromptOptions): HTMLElement {
     }
     o.submit(input.value);
   });
-  if (o.problem) queueMicrotask(() => input.select());
+  if (o.problem) { queueMicrotask(() => input.select()); }
   return form;
 }

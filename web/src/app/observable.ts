@@ -6,7 +6,7 @@ export interface Observable<T> {
 
 export class Store<T> implements Observable<T> {
   private readonly cbs: Array<(v: T) => void> = [];
-  constructor(private value: T) {}
+  constructor(private value: T) { }
 
   get(): T {
     return this.value;
@@ -14,7 +14,7 @@ export class Store<T> implements Observable<T> {
 
   set(v: T): void {
     this.value = v;
-    for (const cb of [...this.cbs]) cb(v);
+    for (const cb of [...this.cbs]) { cb(v); }
   }
 
   subscribe(cb: (v: T) => void): () => void {
@@ -22,7 +22,7 @@ export class Store<T> implements Observable<T> {
     cb(this.value);
     return () => {
       const i = this.cbs.indexOf(cb);
-      if (i >= 0) this.cbs.splice(i, 1);
+      if (i >= 0) { this.cbs.splice(i, 1); }
     };
   }
 }

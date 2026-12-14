@@ -1,6 +1,10 @@
+import { createHash } from 'node:crypto';
+import { checkOutput } from './quality-output.mjs';
 import { build } from 'esbuild';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { buildCredits } from './credits.mjs';
+
+const qualityVersion = createHash('sha256').update(readFileSync('quality-output.mjs')).update(readFileSync('.eslintrc-quality.json')).update(readFileSync('package-lock.json')).digest('hex').slice(0, 10);
 
 // dist/ is the release bundle: start clean so no stale chunk ships.
 rmSync('dist', { recursive: true, force: true });
@@ -12,17 +16,22 @@ mkdirSync('dist', { recursive: true });
 const result = await build({
   entryPoints: { play: 'src/index.ts' },
   outdir: 'dist',
-  chunkNames: 'chunks/[name]-[hash]',
+  chunkNames: `chunks/[name]-[hash]-${qualityVersion}`,
   splitting: true,
   bundle: true,
   format: 'esm',
   target: 'es2022',
-  minify: true,
+  // Keep source control flow intact for output linting. Binding names may be shortened.
+  minifyWhitespace: true,
+  minifyIdentifiers: true,
+  minifySyntax: false,
   sourcemap: false,
-  legalComments: 'none',
+  legalComments: 'inline',
   logLevel: 'info',
   metafile: true,
 });
+
+await checkOutput(Object.keys(result.metafile.outputs).filter((p) => p.endsWith('.js')));
 
 // The core wasm ships next to play.js; the app loads it from `assetBase`.
 copyFileSync('wasm/pieceoff_web_wasm_bg.wasm', 'dist/pieceoff_web_wasm_bg.wasm');

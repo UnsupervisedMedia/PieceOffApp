@@ -9,8 +9,8 @@ import { button, h } from './dom';
 /** Licence page for the common Creative Commons identifiers, else null. */
 export function licenseUrl(license: string): string | null {
   const m = /^CC-(BY(?:-SA|-NC|-ND|-NC-SA|-NC-ND)?)-(\d\.\d)$/i.exec(license.trim());
-  if (m) return `https://creativecommons.org/licenses/${m[1]!.toLowerCase().replace(/^by/, 'by')}/${m[2]}/`;
-  if (/^CC0(-1\.0)?$/i.test(license.trim())) return 'https://creativecommons.org/publicdomain/zero/1.0/';
+  if (m) { return `https://creativecommons.org/licenses/${m[1]!.toLowerCase().replace(/^by/, 'by')}/${m[2]}/`; }
+  if (/^CC0(-1\.0)?$/i.test(license.trim())) { return 'https://creativecommons.org/publicdomain/zero/1.0/'; }
   return null;
 }
 
@@ -26,12 +26,12 @@ export function creditsPanel(media: BuiltinAssets, close: () => void): HTMLEleme
     rows.push(h('div', { class: 'po-credits-row' }, h('dt', {}, label), h('dd', {}, ...value)));
   row('Picture', `${kind}${length ? `, ${length}` : ''}`);
   if (media.credit) {
-    if (media.credit.attribution) row('Credit', media.credit.attribution);
+    if (media.credit.attribution) { row('Credit', media.credit.attribution); }
     if (media.credit.license) {
       const url = licenseUrl(media.credit.license);
       row('Licence', url ? link(url, media.credit.license) : media.credit.license);
     }
-    if (media.credit.sourceUrl) row('Source', link(media.credit.sourceUrl, media.credit.sourceUrl.replace(/^https?:\/\//, '')));
+    if (media.credit.sourceUrl) { row('Source', link(media.credit.sourceUrl, media.credit.sourceUrl.replace(/^https?:\/\//, ''))); }
   } else {
     row('Credit', 'Made for PieceOff.');
   }

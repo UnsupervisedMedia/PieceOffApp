@@ -95,21 +95,21 @@ export function nextDelay(attempt: number, rand: () => number): number {
  *  are core's (`claims.rs`, `moderation.rs`, `membership.rs`), the Worker's
  *  (`room.ts`, `index.ts`) and the axum server's protocol check. */
 export function classifyError(message: string): FatalReason | null {
-  if (message.startsWith('This name was opened in another window')) return 'opened-elsewhere';
-  if (message.startsWith('That name is taken in this room')) return 'name-taken';
-  if (message.startsWith('Pick a different name for public rooms')) return 'name-taken';
-  if (message.startsWith('The host removed you from this room')) return 'banned';
-  if (message === 'Room code not found') return 'room-gone';
-  if (message.startsWith('PieceOff Online is paused')) return 'paused';
-  if (/^This PieceOff app is newer/.test(message)) return 'update-server';
-  if (/^This PieceOff server is newer/.test(message) || /Update PieceOff/.test(message)) return 'update-client';
+  if (message.startsWith('This name was opened in another window')) { return 'opened-elsewhere'; }
+  if (message.startsWith('That name is taken in this room')) { return 'name-taken'; }
+  if (message.startsWith('Pick a different name for public rooms')) { return 'name-taken'; }
+  if (message.startsWith('The host removed you from this room')) { return 'banned'; }
+  if (message === 'Room code not found') { return 'room-gone'; }
+  if (message.startsWith('PieceOff Online is paused')) { return 'paused'; }
+  if (/^This PieceOff app is newer/.test(message)) { return 'update-server'; }
+  if (/^This PieceOff server is newer/.test(message) || /Update PieceOff/.test(message)) { return 'update-client'; }
   return null;
 }
 
 function classifyClose(code: number, reason: string): FatalReason | null {
-  if (reason === 'replaced') return 'opened-elsewhere';
-  if (reason === 'removed by host') return 'kicked';
-  if (reason === 'Room code not found' || (code === 1001 && reason === 'room expired')) return 'room-gone';
+  if (reason === 'replaced') { return 'opened-elsewhere'; }
+  if (reason === 'removed by host') { return 'kicked'; }
+  if (reason === 'Room code not found' || (code === 1001 && reason === 'room expired')) { return 'room-gone'; }
   return null;
 }
 
@@ -140,7 +140,7 @@ const OPEN = 1;
 
 function remove<T>(list: T[], item: T): void {
   const i = list.indexOf(item);
-  if (i >= 0) list.splice(i, 1);
+  if (i >= 0) { list.splice(i, 1); }
 }
 
 export class RoomSocket {
@@ -188,7 +188,7 @@ export class RoomSocket {
 
   constructor(o: RoomSocketOptions) {
     const u = new URL(o.url);
-    if (!u.searchParams.has('protocol')) u.searchParams.set('protocol', String(PROTOCOL_VERSION));
+    if (!u.searchParams.has('protocol')) { u.searchParams.set('protocol', String(PROTOCOL_VERSION)); }
     this.url = u.toString();
     this.join = o.join;
     this.resumeToken = o.resumeToken || null;
@@ -199,16 +199,13 @@ export class RoomSocket {
       clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
     };
     this.rand = o.rand ?? Math.random;
-    this.probe =
-      o.probe === undefined
-        ? typeof window !== 'undefined' && typeof fetch === 'function'
-          ? httpProbe(this.url)
-          : undefined
-        : (o.probe ?? undefined);
+    if (o.probe !== undefined) { this.probe = o.probe ?? undefined; }
+    else if (typeof window !== 'undefined' && typeof fetch === 'function') { this.probe = httpProbe(this.url); }
+    else { this.probe = undefined; }
     this.keepalive = o.keepalive ?? true;
 
     const onVisibility = () => {
-      if (!this.isHidden()) this.healthCheck();
+      if (!this.isHidden()) { this.healthCheck(); }
     };
     let target: { doc: EventTarget; win: EventTarget } | null = null;
     if (o.visibility) {
@@ -263,7 +260,7 @@ export class RoomSocket {
    * with a trailing update; cursors to ≤15/s and only when they moved.
    */
   send(m: ClientMessage): boolean {
-    if (!this.joined || !this.ws) return false;
+    if (!this.joined || !this.ws) { return false; }
     switch (m.type) {
       case 'move_piece':
       case 'move_selection':
@@ -271,7 +268,7 @@ export class RoomSocket {
         return true;
       case 'cursor': {
         const at = this.cursorAt;
-        if (at && at.x === m.x && at.y === m.y) return false;
+        if (at && at.x === m.x && at.y === m.y) { return false; }
         this.cursorAt = { x: m.x, y: m.y };
         this.throttle(this.cursor, m, CURSOR_INTERVAL_MS);
         return true;
@@ -279,7 +276,7 @@ export class RoomSocket {
       case 'cursor_hidden':
         this.cancel(this.cursor);
         this.cursorAt = null;
-        if (!this.cursorShown) return false;
+        if (!this.cursorShown) { return false; }
         this.cursorShown = false;
         this.write(m);
         return true;
@@ -303,11 +300,11 @@ export class RoomSocket {
    * replaced if nothing comes back within HEALTH_TIMEOUT_MS.
    */
   healthCheck(): void {
-    if (this.stopped) return;
-    if (this.ws && !this.joined) return; // attempt in flight
+    if (this.stopped) { return; }
+    if (this.ws && !this.joined) { return; } // attempt in flight
     if (!this.ws) {
-      if (this.retryTimer === null || this.lastRefused) return;
-      if (this.attempt > 1 && this.now() - this.lastAttemptAt < BACKOFF_BASE_MS) return;
+      if (this.retryTimer === null || this.lastRefused) { return; }
+      if (this.attempt > 1 && this.now() - this.lastAttemptAt < BACKOFF_BASE_MS) { return; }
       this.connect();
       return;
     }
@@ -315,18 +312,18 @@ export class RoomSocket {
       this.replaceNow();
       return;
     }
-    if (!this.keepalive || this.healthTimer !== null) return;
+    if (!this.keepalive || this.healthTimer !== null) { return; }
     const asked = this.now();
     this.writeRaw('ping');
     this.healthTimer = this.timers.set(() => {
       this.healthTimer = null;
-      if (this.lastRx < asked) this.replaceNow();
+      if (this.lastRx < asked) { this.replaceNow(); }
     }, HEALTH_TIMEOUT_MS);
   }
 
   /** Try again after a fatal stop (a "Try again" button; e.g. after 'paused'). */
   retry(): void {
-    if (this.state !== 'fatal') return;
+    if (this.state !== 'fatal') { return; }
     this.stopped = false;
     this.why = undefined;
     this.attempt = 0;
@@ -355,34 +352,32 @@ export class RoomSocket {
     // radio) with no close event: give up on it and back off like a drop.
     this.welcomeTimer = this.timers.set(() => {
       this.welcomeTimer = null;
-      if (ws !== this.ws || this.joined) return;
+      if (ws !== this.ws || this.joined) { return; }
       this.detach();
       try {
         ws.close(4000, 'timeout');
-      } catch {
-        // already gone
-      }
+      } catch { /* @preserve already gone */ }
       this.lastRefused = false;
       this.scheduleRetry(undefined);
     }, WELCOME_TIMEOUT_MS);
     ws.onopen = () => {
-      if (ws !== this.ws) return;
+      if (ws !== this.ws) { return; }
       this.wsOpened = true;
       const join: Extract<ClientMessage, { type: 'join_room' }> & { resume_token?: string } = {
         type: 'join_room',
         ...this.join,
         client_protocol: PROTOCOL_VERSION,
       };
-      if (this.resumeToken) join.resume_token = this.resumeToken;
+      if (this.resumeToken) { join.resume_token = this.resumeToken; }
       this.writeRaw(JSON.stringify(join));
     };
     ws.onmessage = (e: MessageEvent) => {
-      if (ws !== this.ws) return;
+      if (ws !== this.ws) { return; }
       this.lastRx = this.now();
       this.receive(e.data);
     };
     ws.onclose = (e: CloseEvent) => {
-      if (ws !== this.ws) return;
+      if (ws !== this.ws) { return; }
       this.dropped(e.code, e.reason ?? '');
     };
     ws.onerror = () => {
@@ -391,54 +386,62 @@ export class RoomSocket {
   }
 
   private receive(data: unknown): void {
-    if (typeof data !== 'string' || data === 'pong') return;
+    if (typeof data !== 'string' || data === 'pong') { return; }
     let m: (ServerMessage & { resume_token?: unknown }) | null = null;
     try {
       m = JSON.parse(data);
     } catch {
       return;
     }
-    if (!m || typeof m !== 'object' || typeof m.type !== 'string') return;
+    if (!m || typeof m !== 'object' || typeof m.type !== 'string') { return; }
     switch (m.type) {
-      case 'welcome': {
-        const check = checkServerProtocol(m.snapshot?.protocol_version, PROTOCOL_VERSION);
-        if (check !== 'ok') {
-          this.fatal(check);
-          return;
-        }
-        const token = m.resume_token;
-        if (typeof token === 'string' && token.length > 0 && token.length <= 256) this.resumeToken = token;
-        this.clientId = m.client_id;
-        this.joined = true;
-        this.clearTimer('welcomeTimer');
-        this.attempt = 0;
-        this.lastRefused = false;
-        this.armHeartbeat();
-        this.setState('open');
-        this.emit(m);
+      case 'welcome':
+        this.welcome(m);
         return;
-      }
-      case 'error': {
-        if (typeof m.message !== 'string') return; // malformed: nothing to show or classify
-        this.emit(m);
-        const reason = classifyError(m.message);
-        // Join refusals (name taken, public name, banned, update, paused) are
-        // only fatal before the welcome: after it the same texts answer room
-        // changes (e.g. set_listed refuses a host's blocked name with
-        // "Pick a different name for public rooms") and are ordinary errors.
-        if (reason && (!this.joined || reason === 'opened-elsewhere' || reason === 'room-gone')) {
-          this.fatal(reason);
-        }
+      case 'error':
+        this.serverError(m);
         return;
-      }
       case 'kicked':
-        if (!this.joined) return;
+        if (!this.joined) { return; }
         this.emit(m);
-        if (m.client_id === this.clientId) this.fatal('kicked');
+        if (m.client_id === this.clientId) { this.fatal('kicked'); }
         return;
       default:
-        if (this.joined) this.emit(m);
+        if (this.joined) { this.emit(m); }
     }
+  }
+
+  private welcome(m: Extract<ServerMessage, { type: 'welcome' }> & { resume_token?: unknown }): void {
+    const check = checkServerProtocol(m.snapshot?.protocol_version, PROTOCOL_VERSION);
+    if (check !== 'ok') {
+      this.fatal(check);
+      return;
+    }
+    const token = m.resume_token;
+    if (typeof token === 'string' && token.length > 0 && token.length <= 256) { this.resumeToken = token; }
+    this.clientId = m.client_id;
+    this.joined = true;
+    this.clearTimer('welcomeTimer');
+    this.attempt = 0;
+    this.lastRefused = false;
+    this.armHeartbeat();
+    this.setState('open');
+    this.emit(m);
+
+  }
+
+  private serverError(m: Extract<ServerMessage, { type: 'error' }>): void {
+    if (typeof m.message !== 'string') { return; } // malformed: nothing to show or classify
+    this.emit(m);
+    const reason = classifyError(m.message);
+    // Join refusals (name taken, public name, banned, update, paused) are
+    // only fatal before the welcome: after it the same texts answer room
+    // changes (e.g. set_listed refuses a host's blocked name with
+    // "Pick a different name for public rooms") and are ordinary errors.
+    if (reason && (!this.joined || reason === 'opened-elsewhere' || reason === 'room-gone')) {
+      this.fatal(reason);
+    }
+
   }
 
   /** The socket closed (or was found dead): fatal, or back off and retry. */
@@ -456,7 +459,7 @@ export class RoomSocket {
       return;
     }
     // Refused before opening: ask over HTTP why (the browser will not say).
-    const cycle = this.cycle;
+    const { cycle } = this;
     this.setState('reconnecting');
     this.probe().then(
       (status) => this.probed(cycle, status),
@@ -465,8 +468,8 @@ export class RoomSocket {
   }
 
   private probed(cycle: number, status: number | null): void {
-    if (this.stopped || cycle !== this.cycle || this.ws) return;
-    if (status === 503) return this.fatal('paused');
+    if (this.stopped || cycle !== this.cycle || this.ws) { return; }
+    if (status === 503) { this.fatal('paused'); return; }
     if (status === 429 || status === 403) {
       this.lastRefused = true;
       this.attempt = Math.max(this.attempt, REFUSED_MIN_ATTEMPT);
@@ -478,32 +481,30 @@ export class RoomSocket {
   }
 
   private scheduleRetry(why: FatalReason | undefined): void {
-    if (this.stopped) return;
+    if (this.stopped) { return; }
     const delay = nextDelay(this.attempt, this.rand);
     this.attempt++;
     this.clearTimer('retryTimer');
     this.retryTimer = this.timers.set(() => {
       this.retryTimer = null;
-      if (!this.stopped && !this.ws) this.connect();
+      if (!this.stopped && !this.ws) { this.connect(); }
     }, delay);
     this.setState('reconnecting', why);
   }
 
   /** Drop a dead socket ourselves and connect again immediately. */
   private replaceNow(): void {
-    const ws = this.ws;
+    const { ws } = this;
     this.detach();
     try {
       ws?.close(4000, 'stale');
-    } catch {
-      // already gone
-    }
+    } catch { /* @preserve already gone */ }
     this.setState('reconnecting');
     this.connect();
   }
 
   private fatal(why: FatalReason): void {
-    if (this.stopped) return;
+    if (this.stopped) { return; }
     this.stopped = true;
     this.teardown();
     this.unlisten();
@@ -512,11 +513,11 @@ export class RoomSocket {
 
   /** Forget the socket: its later events are ignored; throttled sends are dropped. */
   private detach(): void {
-    const ws = this.ws;
+    const { ws } = this;
     this.ws = null;
     this.joined = false;
     this.wsOpened = false;
-    if (ws) ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+    if (ws) { ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null; }
     this.cancel(this.drag);
     this.cancel(this.cursor);
     this.cursorAt = null;
@@ -527,24 +528,22 @@ export class RoomSocket {
   }
 
   private teardown(): void {
-    const ws = this.ws;
+    const { ws } = this;
     this.detach();
     this.clearTimer('retryTimer');
     this.cycle++;
     try {
       ws?.close(1000, 'closed');
-    } catch {
-      // already gone
-    }
+    } catch { /* @preserve already gone */ }
   }
 
   private armHeartbeat(): void {
     this.clearTimer('heartbeatTimer');
-    if (!this.keepalive) return;
+    if (!this.keepalive) { return; }
     this.heartbeatTimer = this.timers.set(() => {
       this.heartbeatTimer = null;
-      if (!this.joined) return;
-      if (this.now() - this.lastTx >= HEARTBEAT_MS) this.writeRaw('ping');
+      if (!this.joined) { return; }
+      if (this.now() - this.lastTx >= HEARTBEAT_MS) { this.writeRaw('ping'); }
       this.armHeartbeat();
     }, HEARTBEAT_MS);
   }
@@ -582,40 +581,38 @@ export class RoomSocket {
   }
 
   private cancel(slot: Slot): void {
-    if (slot.timer !== null) this.timers.clear(slot.timer);
+    if (slot.timer !== null) { this.timers.clear(slot.timer); }
     slot.timer = null;
     slot.pending = null;
   }
 
   private write(m: ClientMessage): void {
-    if (m.type === 'cursor') this.cursorShown = true;
+    if (m.type === 'cursor') { this.cursorShown = true; }
     this.writeRaw(JSON.stringify(m));
   }
 
   private writeRaw(data: string): void {
-    const ws = this.ws;
-    if (!ws || ws.readyState !== OPEN) return;
+    const { ws } = this;
+    if (!ws || ws.readyState !== OPEN) { return; }
     try {
       ws.send(data);
       this.lastTx = this.now();
-    } catch {
-      // the close event will follow
-    }
+    } catch { /* @preserve the close event will follow */ }
   }
 
   private emit(m: ServerMessage): void {
-    for (const cb of [...this.messageCbs]) cb(m);
+    for (const cb of [...this.messageCbs]) { cb(m); }
   }
 
   private setState(s: SocketState, why?: FatalReason): void {
-    if (s === this.state && why === this.why) return;
+    if (s === this.state && why === this.why) { return; }
     this.state = s;
     this.why = why;
-    for (const cb of [...this.stateCbs]) cb(s, why);
+    for (const cb of [...this.stateCbs]) { cb(s, why); }
   }
 
   private clearTimer(k: 'retryTimer' | 'heartbeatTimer' | 'healthTimer' | 'welcomeTimer'): void {
-    if (this[k] !== null) this.timers.clear(this[k]);
+    if (this[k] !== null) { this.timers.clear(this[k]); }
     this[k] = null;
   }
 }

@@ -10,6 +10,6 @@ export type ProtocolCheck = 'ok' | 'update-client' | 'update-server';
  * exactly; the result says which side is behind.
  */
 export function checkServerProtocol(server: number, client: number): ProtocolCheck {
-  if (server === client) return 'ok';
+  if (server === client) { return 'ok'; }
   return server > client ? 'update-client' : 'update-server';
 }

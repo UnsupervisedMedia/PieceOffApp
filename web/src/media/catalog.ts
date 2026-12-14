@@ -68,29 +68,34 @@ const posInt = (v: unknown): v is number => typeof v === 'number' && Number.isSa
 
 /** Only http(s) links are ever shown as links. */
 function safeUrl(v: unknown): string {
-  if (typeof v !== 'string') return '';
+  if (typeof v !== 'string') { return ''; }
   try {
     const u = new URL(v);
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href === v || u.href === `${v}/` ? v : u.href : '';
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') { return ''; }
+    return u.href === v || u.href === `${v}/` ? v : u.href;
   } catch {
     return '';
   }
 }
 
+type ValidEntry = Record<string, unknown> & { id: string; title: string; kind: CatalogKind; duration_ms: number; width: number; height: number; tags: string[] };
+function validEntry(e: Record<string, unknown>): e is ValidEntry {
+  return (e.kind === 'film' || e.kind === 'loop') && str(e.id) && str(e.title)
+    && posInt(e.duration_ms) && posInt(e.width) && posInt(e.height)
+    && Array.isArray(e.tags) && e.tags.every((t) => typeof t === 'string');
+}
+
 /** Validate untrusted catalog JSON: well-formed entries only, hashes lowercased. */
 export function parseCatalog(raw: unknown): CatalogEntry[] {
-  if (!Array.isArray(raw)) return [];
+  if (!Array.isArray(raw)) { return []; }
   const out: CatalogEntry[] = [];
   const seen = new Set<string>();
   for (const r of raw) {
-    if (!r || typeof r !== 'object') continue;
+    if (!r || typeof r !== 'object') { continue; }
     const e = r as Record<string, unknown>;
     const sha = typeof e.sha256 === 'string' ? e.sha256.toLowerCase() : '';
-    if (!SHA_RE.test(sha) || seen.has(sha)) continue;
-    if (e.kind !== 'film' && e.kind !== 'loop') continue;
-    if (!str(e.id) || !str(e.title)) continue;
-    if (!posInt(e.duration_ms) || !posInt(e.width) || !posInt(e.height)) continue;
-    if (!Array.isArray(e.tags) || !e.tags.every((t) => typeof t === 'string')) continue;
+    if (!SHA_RE.test(sha) || seen.has(sha)) { continue; }
+    if (!validEntry(e)) { continue; }
     seen.add(sha);
     out.push({
       id: e.id,
@@ -125,9 +130,9 @@ export async function fetchCatalog(
   const timer = setTimeout(() => ctl.abort(), o.timeoutMs ?? 6000);
   try {
     const res = await f(`${api}/api/catalog.json`, { credentials: 'omit', signal: ctl.signal, headers: { accept: 'application/json' } });
-    if (!res.ok) throw new Error(`catalog: HTTP ${res.status}`);
+    if (!res.ok) { throw new Error(`catalog: HTTP ${res.status}`); }
     const list = parseCatalog(await res.json());
-    if (list.length === 0) throw new Error('catalog: empty');
+    if (list.length === 0) { throw new Error('catalog: empty'); }
     return list;
   } finally {
     clearTimeout(timer);
@@ -148,7 +153,7 @@ export function filterCatalog(items: readonly Playable[], kind: CatalogFilter, q
 
 /** `5:00`, `0:06`, `1:02:03`; empty for an unknown length. */
 export function formatDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return '';
+  if (!Number.isFinite(ms) || ms <= 0) { return ''; }
   const total = Math.max(1, Math.round(ms / 1000));
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
@@ -196,7 +201,7 @@ export class CatalogStore {
         this.curated = list;
         this.origin = 'worker';
         this.cache = null;
-        for (const fn of [...this.listeners]) fn();
+        for (const fn of [...this.listeners]) { fn(); }
         return true;
       })
       .catch(() => false);
@@ -205,7 +210,7 @@ export class CatalogStore {
 
   /** Recommended first, then by title; the bundled loops after the curated items. */
   items(): Playable[] {
-    if (this.cache) return this.cache;
+    if (this.cache) { return this.cache; }
     const curated = this.curated.map((e) => this.playable(e));
     curated.sort((a, b) => Number(b.recommended) - Number(a.recommended) || a.title.localeCompare(b.title));
     const loops = this.o.builtin.map((b) => this.builtinPlayable(b));

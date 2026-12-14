@@ -1,4 +1,4 @@
-import earcut from 'earcut';
+import { triangulate_polygon } from '../../wasm/pieceoff_web_wasm.js';
 import type { RoomSnapshot } from '../protocol';
 
 /** Just what the mesh needs from WASM `piece_outlines` (structural, so tests
@@ -46,8 +46,8 @@ function cornerMask(pts: Float32Array, a: number, n: number): Uint8Array {
     const a1 = Math.atan2(pts[c + 1] - pts[p + 1], pts[c] - pts[p]);
     const a2 = Math.atan2(pts[q + 1] - pts[c + 1], pts[q] - pts[c]);
     let d = Math.abs(a2 - a1);
-    if (d > Math.PI) d = 2 * Math.PI - d;
-    if (d > CORNER_TURN) mask[i] = 1;
+    if (d > Math.PI) { d = 2 * Math.PI - d; }
+    if (d > CORNER_TURN) { mask[i] = 1; }
   }
   return mask;
 }
@@ -55,14 +55,14 @@ function cornerMask(pts: Float32Array, a: number, n: number): Uint8Array {
 function thin(pts: Float32Array, a: number, n: number, mask: Uint8Array, stride: number): number[] {
   const out: number[] = [];
   for (let i = 0; i < n; i++) {
-    if (i % stride === 0 || mask[i]) out.push(pts[a + i * 2], pts[a + i * 2 + 1]);
+    if (i % stride === 0 || mask[i]) { out.push(pts[a + i * 2], pts[a + i * 2 + 1]); }
   }
   return out;
 }
 
 /** Coarsest stride whose sample count fits `maxSamples`. */
 export function strideFor(n: number, maxSamples: number): number {
-  for (const s of DETAIL_STRIDES) if (Math.ceil(n / s) <= maxSamples) return s;
+  for (const s of DETAIL_STRIDES) { if (Math.ceil(n / s) <= maxSamples) { return s; } }
   return DETAIL_STRIDES[DETAIL_STRIDES.length - 1];
 }
 
@@ -71,8 +71,8 @@ export function strideFor(n: number, maxSamples: number): number {
  *  falling back to a finer level if the thinned polygon will not ear-clip
  *  cleanly. */
 export function buildMesh(out: OutlineSource, snapshot: RoomSnapshot, opts: { maxSamples: number }): Mesh {
-  const ids = out.ids;
-  const offsets = out.offsets;
+  const { ids } = out;
+  const { offsets } = out;
   const pts = out.points;
   const count = ids.length;
   const cw = snapshot.width / snapshot.columns;
@@ -91,10 +91,10 @@ export function buildMesh(out: OutlineSource, snapshot: RoomSnapshot, opts: { ma
     let s = strideFor(n, opts.maxSamples);
     let poly: number[] = [];
     let tri: number[] = [];
-    for (;;) {
+    for (; ;) {
       poly = thin(pts, a, n, mask, s);
-      tri = earcut(poly);
-      if (tri.length === (poly.length / 2 - 2) * 3 || s === 1) break;
+      tri = Array.from(triangulate_polygon(new Float32Array(poly)));
+      if (tri.length === (poly.length / 2 - 2) * 3 || s === 1) { break; }
       s >>= 1;
     }
     strides[i] = s;
@@ -134,7 +134,7 @@ export function buildMesh(out: OutlineSource, snapshot: RoomSnapshot, opts: { ma
       lineIndices[(v + k) * 2] = v + k;
       lineIndices[(v + k) * 2 + 1] = v + ((k + 1) % vn);
     }
-    for (let k = 0; k < tri.length; k++) fillIndices[f + k] = v + tri[k];
+    for (let k = 0; k < tri.length; k++) { fillIndices[f + k] = v + tri[k]; }
     v += vn;
     f += tri.length;
   }

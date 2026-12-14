@@ -61,7 +61,7 @@ export class LodPolicy {
 
   /** The camera scale changed. */
   viewChanged(scale: number): void {
-    if (this.disposed || this.cap !== null) return;
+    if (this.disposed || this.cap !== null) { return; }
     this.scale = scale;
     const want = strideFor(this.o.samples0, this.samplesAt(scale));
     if (want === this.stride) {
@@ -81,7 +81,7 @@ export class LodPolicy {
   }
 
   private cancel(): void {
-    if (this.timer !== null) this.timers.clear(this.timer);
+    if (this.timer !== null) { this.timers.clear(this.timer); }
     this.timer = null;
   }
 }

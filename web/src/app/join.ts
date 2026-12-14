@@ -41,7 +41,7 @@ export const CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/;
 
 /** The normalised code (trimmed, spaces and dashes dropped, upper case), or null. */
 export function parseCode(raw: string | null | undefined): string | null {
-  if (typeof raw !== 'string' || raw.length > 64) return null;
+  if (typeof raw !== 'string' || raw.length > 64) { return null; }
   const c = raw.trim().replace(/[\s-]/g, '').toUpperCase();
   return CODE_RE.test(c) ? c : null;
 }
@@ -72,30 +72,30 @@ export type JoinState =
   | { kind: 'idle' }
   | { kind: 'asking-name'; code: string; listed: boolean; spectator: boolean; suggested: string }
   | {
-      kind: 'checking';
-      code: string;
-      name: string;
-      spectator: boolean;
-      /** The last attempt was rate limited; the socket waits on its backoff. */
-      rateLimited: boolean;
-      /** A server refusal that may pass on a later try (shown, not fatal). */
-      message: string | null;
-    }
+    kind: 'checking';
+    code: string;
+    name: string;
+    spectator: boolean;
+    /** The last attempt was rate limited; the socket waits on its backoff. */
+    rateLimited: boolean;
+    /** A server refusal that may pass on a later try (shown, not fatal). */
+    message: string | null;
+  }
   | ({ kind: 'joined-player' } & Joined)
   | ({ kind: 'joined-spectator' } & Joined)
   /** Wanted to play, the room had 8 players, so watching instead. */
   | ({ kind: 'room-full-spectating' } & Joined)
   | {
-      kind: 'name-taken';
-      code: string;
-      name: string;
-      listed: boolean;
-      spectator: boolean;
-      /** 'taken': another player holds it; 'not-allowed': the public-name filter. */
-      reason: 'taken' | 'not-allowed';
-      /** Verbatim server (or core) text. */
-      message: string;
-    }
+    kind: 'name-taken';
+    code: string;
+    name: string;
+    listed: boolean;
+    spectator: boolean;
+    /** 'taken': another player holds it; 'not-allowed': the public-name filter. */
+    reason: 'taken' | 'not-allowed';
+    /** Verbatim server (or core) text. */
+    message: string;
+  }
   | { kind: 'room-not-found'; code: string; invalid: boolean }
   | { kind: 'fatal'; code: string; reason: FatalReason };
 
@@ -177,21 +177,21 @@ export function joinFlow(deps: JoinDeps): JoinFlow {
     room.attach(s);
 
     s.onMessage((m) => {
-      if (!live()) return;
+      if (!live()) { return; }
       if (m.type === 'welcome') {
         joined = true;
-        const kind = m.spectator ? (fullSwitch ? 'room-full-spectating' : 'joined-spectator') : 'joined-player';
+        const kind = joinedKind(m.spectator, fullSwitch);
         if (s.resumeToken) {
           const entry = { token: s.resumeToken, name: m.name, spectator: m.spectator };
           held.set(code, entry);
           saveResume(storage, code, entry);
         }
-        if (!m.spectator) saveName(storage, m.name);
+        if (!m.spectator) { saveName(storage, m.name); }
         // A reconnect's welcome only refreshes the token; the state stands.
-        if (store.get().kind === 'checking') store.set({ kind, code, name: m.name, socket: s, room, welcome: m });
+        if (store.get().kind === 'checking') { store.set({ kind, code, name: m.name, socket: s, room, welcome: m }); }
         return;
       }
-      if (m.type !== 'error' || joined) return;
+      if (m.type !== 'error' || joined) { return; }
       lastError = m.message;
       if (m.message === ROOM_FULL && !spectator) {
         // Watch instead, like desktop's "This room is full; you can still watch".
@@ -199,39 +199,40 @@ export function joinFlow(deps: JoinDeps): JoinFlow {
         return;
       }
       const cur = store.get();
-      if (cur.kind === 'checking' && cur.message !== m.message) store.set({ ...cur, message: m.message });
+      if (cur.kind === 'checking' && cur.message !== m.message) { store.set({ ...cur, message: m.message }); }
     });
 
+    const nameTaken = () => {
+      const notAllowed = lastError?.startsWith(PUBLIC_NAME_REFUSED) ?? false;
+      clearResume(storage, code);
+      store.set({
+        kind: 'name-taken',
+        code,
+        name,
+        listed: listed || notAllowed,
+        spectator,
+        reason: notAllowed ? 'not-allowed' : 'taken',
+        message: lastError ?? 'That name is taken in this room. Pick another name.',
+      });
+    };
+
     s.onState((state, why) => {
-      if (!live()) return;
+      if (!live()) { return; }
       if (state === 'reconnecting' && !joined) {
         const cur = store.get();
-        if (cur.kind === 'checking') store.set({ ...cur, rateLimited: why === 'rate-limited' });
+        if (cur.kind === 'checking') { store.set({ ...cur, rateLimited: why === 'rate-limited' }); }
         return;
       }
-      if (state !== 'fatal' || !why) return;
+      if (state !== 'fatal' || !why) { return; }
       socket = null;
       generation++;
-      if (why === 'name-taken' && !joined) {
-        const notAllowed = lastError?.startsWith(PUBLIC_NAME_REFUSED) ?? false;
-        clearResume(storage, code);
-        store.set({
-          kind: 'name-taken',
-          code,
-          name,
-          listed: listed || notAllowed,
-          spectator,
-          reason: notAllowed ? 'not-allowed' : 'taken',
-          message: lastError ?? 'That name is taken in this room. Pick another name.',
-        });
-        return;
-      }
+      if (why === 'name-taken' && !joined) { nameTaken(); return; }
       if (why === 'room-gone' && !joined) {
         forget(code);
         store.set({ kind: 'room-not-found', code, invalid: false });
         return;
       }
-      if (why === 'kicked' || why === 'banned' || why === 'room-gone') forget(code);
+      if (why === 'kicked' || why === 'banned' || why === 'room-gone') { forget(code); }
       store.set({ kind: 'fatal', code, reason: why });
     });
   };
@@ -247,7 +248,7 @@ export function joinFlow(deps: JoinDeps): JoinFlow {
         return;
       }
       listed = o.listed === true;
-      if (o.resume) held.set(code, o.resume);
+      if (o.resume) { held.set(code, o.resume); }
       const resume = o.resume ?? held.get(code) ?? loadResume(storage, code);
       if (resume) {
         connect(code, resume.name, resume.spectator, resume.token, false);
@@ -264,7 +265,7 @@ export function joinFlow(deps: JoinDeps): JoinFlow {
 
     submitName(n) {
       const cur = store.get();
-      if (cur.kind !== 'asking-name' && cur.kind !== 'name-taken') return;
+      if (cur.kind !== 'asking-name' && cur.kind !== 'name-taken') { return; }
       const name = cleanName(n);
       if (cur.listed && !allowed(name)) {
         store.set({
@@ -285,8 +286,13 @@ export function joinFlow(deps: JoinDeps): JoinFlow {
     leave() {
       const cur = store.get();
       drop();
-      if ('code' in cur && cur.code) forget(cur.code);
+      if ('code' in cur && cur.code) { forget(cur.code); }
       store.set({ kind: 'idle' });
     },
   };
+}
+
+function joinedKind(spectator: boolean, full: boolean): 'room-full-spectating' | 'joined-spectator' | 'joined-player' {
+  if (!spectator) { return 'joined-player'; }
+  return full ? 'room-full-spectating' : 'joined-spectator';
 }

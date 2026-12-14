@@ -1,6 +1,5 @@
 // Landing / lobby: Quick match, Create room, Enter code, and the public room list.
-import type { LobbyError, LobbyRoom } from '../app/lobby';
-import { hasSeat } from '../app/lobby';
+import { hasSeat, type LobbyError, type LobbyRoom } from '../app/lobby';
 import { button, h, uid } from './dom';
 
 export interface LandingHandlers {
@@ -84,7 +83,7 @@ export class LandingScreen {
   setCodeError(message: string): void {
     this.codeError.textContent = message;
     this.codeInput.setAttribute('aria-invalid', message ? 'true' : 'false');
-    if (message) this.codeInput.focus();
+    if (message) { this.codeInput.focus(); }
   }
 
   setRooms(rooms: LobbyRoom[]): void {
@@ -104,9 +103,9 @@ export class LandingScreen {
     const titleId = uid('room');
     const meta = h('dl', { class: 'room__meta' });
     const add = (k: string, v: string) => meta.append(h('dt', {}, k), h('dd', {}, v));
-    if (r.host_name) add('Host', r.host_name);
+    if (r.host_name) { add('Host', r.host_name); }
     add('Players', `${r.players}/${r.max_players}`);
-    if (r.spectators) add('Watching', String(r.spectators));
+    if (r.spectators) { add('Watching', String(r.spectators)); }
     add('Pieces', r.pieces ? `${r.placed}/${r.pieces}` : '–');
     add('Cut', CUT_LABEL[r.cut_style] ?? 'Classic');
 
@@ -123,7 +122,7 @@ export class LandingScreen {
     bar.append(fill);
 
     const actions = h('div', { class: 'actions' });
-    if (seat) actions.append(button('Join', () => this.on.join(r, false), { class: 'btn btn--primary', 'aria-describedby': titleId }));
+    if (seat) { actions.append(button('Join', () => this.on.join(r, false), { class: 'btn btn--primary', 'aria-describedby': titleId })); }
     actions.append(button('Watch', () => this.on.join(r, true), { class: 'btn', 'aria-describedby': titleId }));
 
     return h(

@@ -12,7 +12,7 @@ export function defaultMatchMedia(): MatchMedia | null {
 
 /** Call `onChange` whenever `devicePixelRatio` changes. Returns the unwatch. */
 export function watchDpr(matchMedia: MatchMedia | null | undefined, onChange: () => void): () => void {
-  if (!matchMedia) return () => {};
+  if (!matchMedia) { return () => { }; }
   let mql: MediaQueryList | null = null;
   const fire = () => {
     arm();

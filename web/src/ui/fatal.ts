@@ -87,9 +87,9 @@ export function renderEnd(state: EndState, a: EndActions, code?: string): HTMLEl
   const copy = END_COPY[state];
   const actions = h('div', { class: 'actions' });
   const lobby = button('Back to the lobby', a.lobby, { class: copy.primary === 'lobby' ? 'btn btn--primary' : 'btn' });
-  if (copy.primary === 'reload') actions.append(button(copy.reloadLabel ?? 'Reload to update', a.reload, { class: 'btn btn--primary' }), lobby);
-  else if (copy.primary === 'retry') actions.append(button('Try again', a.retry, { class: 'btn btn--primary' }), lobby);
-  else actions.append(lobby);
+  if (copy.primary === 'reload') { actions.append(button(copy.reloadLabel ?? 'Reload to update', a.reload, { class: 'btn btn--primary' }), lobby); }
+  else if (copy.primary === 'retry') { actions.append(button('Try again', a.retry, { class: 'btn btn--primary' }), lobby); }
+  else { actions.append(lobby); }
   return h(
     'section',
     { class: 'screen screen--end', 'aria-labelledby': 'po-end-title', 'data-end': state },

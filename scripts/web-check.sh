@@ -31,6 +31,8 @@ echo "== web: typecheck"
 npm run --silent typecheck
 echo "== web: test"
 npm test --silent
+echo "== web: generated-code gate tests"
+npm run --silent test:quality
 echo "== web: build"
 npm run --silent build
 echo "== web: size budget"

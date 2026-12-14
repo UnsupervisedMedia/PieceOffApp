@@ -1,4 +1,5 @@
 use super::*;
+pub(crate) use pieceoff_core::triangulate_polygon;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 /// An outline thinned to every `stride`th point, with its triangulation.
@@ -1707,80 +1708,6 @@ pub(crate) fn piece_mesh(
         mesh.add_triangle(*a as u32, *b as u32, *c as u32);
     }
     mesh
-}
-
-pub(crate) fn triangulate_polygon(points: &[[f32; 2]]) -> Option<Vec<[usize; 3]>> {
-    if points.len() < 3 {
-        return None;
-    }
-    let signed_area = points
-        .iter()
-        .zip(points.iter().cycle().skip(1))
-        .take(points.len())
-        .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
-        .sum::<f32>();
-    if signed_area.abs() < f32::EPSILON {
-        return None;
-    }
-    let winding = signed_area.signum();
-    let mut remaining = (0..points.len()).collect::<Vec<_>>();
-    let mut triangles = Vec::with_capacity(points.len() - 2);
-    let mut attempts = 0;
-    while remaining.len() > 3 && attempts < points.len() * points.len() {
-        attempts += 1;
-        let mut found = false;
-        for index in 0..remaining.len() {
-            let a = remaining[(index + remaining.len() - 1) % remaining.len()];
-            let b = remaining[index];
-            let c = remaining[(index + 1) % remaining.len()];
-            if cross(points[a], points[b], points[c]) * winding <= 1e-5 {
-                continue;
-            }
-            if remaining.iter().copied().any(|candidate| {
-                candidate != a
-                    && candidate != b
-                    && candidate != c
-                    && point_in_triangle(
-                        points[candidate],
-                        points[a],
-                        points[b],
-                        points[c],
-                        winding,
-                    )
-            }) {
-                continue;
-            }
-            triangles.push([a, b, c]);
-            remaining.remove(index);
-            found = true;
-            break;
-        }
-        if !found {
-            return None;
-        }
-    }
-    if remaining.len() == 3 {
-        triangles.push([remaining[0], remaining[1], remaining[2]]);
-        Some(triangles)
-    } else {
-        None
-    }
-}
-
-pub(crate) fn cross(a: [f32; 2], b: [f32; 2], c: [f32; 2]) -> f32 {
-    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-}
-
-pub(crate) fn point_in_triangle(
-    p: [f32; 2],
-    a: [f32; 2],
-    b: [f32; 2],
-    c: [f32; 2],
-    winding: f32,
-) -> bool {
-    cross(a, b, p) * winding >= -1e-5
-        && cross(b, c, p) * winding >= -1e-5
-        && cross(c, a, p) * winding >= -1e-5
 }
 
 pub(crate) fn point_in_polygon(point: Pos2, polygon: &[[f32; 2]]) -> bool {

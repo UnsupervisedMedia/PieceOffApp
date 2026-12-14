@@ -489,3 +489,19 @@ mod tests {
         assert!(outlines_from_json("{").is_err());
     }
 }
+
+/// Triangle indices for a flat finite simple polygon; empty on invalid geometry.
+/// Uses the same ear-clipping implementation as the desktop renderer.
+#[wasm_bindgen]
+pub fn triangulate_polygon(points: &[f32]) -> Vec<u32> {
+    if !points.len().is_multiple_of(2) {
+        return Vec::new();
+    }
+    let points: Vec<[f32; 2]> = points.chunks_exact(2).map(|p| [p[0], p[1]]).collect();
+    pieceoff_core::triangulate_polygon(&points)
+        .unwrap_or_default()
+        .into_iter()
+        .flatten()
+        .map(|i| i as u32)
+        .collect()
+}

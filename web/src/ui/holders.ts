@@ -102,7 +102,7 @@ export class HoldersPanel {
 
   private create(): void {
     const s = this.d.state.snapshot();
-    if (!s || this.d.state.spectator) return;
+    if (!s || this.d.state.spectator) { return; }
     const mine = this.mine(s).length;
     if (mine >= MAX_HOLDERS_PER_PLAYER) {
       this.d.status(`You already have ${MAX_HOLDERS_PER_PLAYER} holders. Remove one to make another.`);

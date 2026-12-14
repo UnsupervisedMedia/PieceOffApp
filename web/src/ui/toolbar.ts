@@ -71,23 +71,22 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
   const isSide =
     deps.isSide ??
     (() => (typeof matchMedia === 'function' ? matchMedia(SIDE_QUERY).matches : false));
-  const clipboard =
-    deps.clipboard !== undefined ? deps.clipboard : typeof navigator !== 'undefined' && navigator.clipboard ? navigator.clipboard : null;
+  const clipboard = deps.clipboard !== undefined ? deps.clipboard : browserClipboard();
   const prompt = deps.prompt ?? ((m: string, v: string) => void window.prompt(m, v));
   const cleanups: (() => void)[] = [];
 
   // ---- roles ----
   const isHost = () => {
     const s = state.snapshot();
-    return !!s && state.clientId !== null && s.host_id === state.clientId && !state.spectator;
+    return s !== null && state.clientId !== null && s.host_id === state.clientId && !state.spectator;
   };
   const hostName = (): string | null => {
     const s = state.snapshot();
-    if (!s) return null;
-    if (isHost()) return state.name;
+    if (!s) { return null; }
+    if (isHost()) { return state.name; }
     const c = state.cursors.get(s.host_id);
-    if (c) return c.name;
-    for (let i = state.chat.length - 1; i >= 0; i--) if (state.chat[i]!.client_id === s.host_id) return state.chat[i]!.name;
+    if (c) { return c.name; }
+    for (let i = state.chat.length - 1; i >= 0; i--) { if (state.chat[i]!.client_id === s.host_id) { return state.chat[i]!.name; } }
     return null;
   };
 
@@ -110,8 +109,8 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
   const isMuted = (name: string) => muted.has(name.toLowerCase());
   const toggleMute = (name: string) => {
     const k = name.toLowerCase();
-    if (muted.has(k)) muted.delete(k);
-    else muted.add(k);
+    if (muted.has(k)) { muted.delete(k); }
+    else { muted.add(k); }
     board.setMuted(muted);
     chat.render();
     people.render();
@@ -124,7 +123,7 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
   const status = (text: string) => {
     statusEl.textContent = text;
     statusEl.hidden = false;
-    if (statusTimer !== null) timers.clear(statusTimer);
+    if (statusTimer !== null) { timers.clear(statusTimer); }
     statusTimer = timers.set(() => {
       statusTimer = null;
       statusEl.hidden = true;
@@ -155,7 +154,7 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
     const had = pending !== null;
     pending = null;
     confirmEl.hidden = true;
-    if (had && panel.contains(document.activeElement) === false && !panel.hidden) focusIn();
+    if (had && panel.contains(document.activeElement) === false && !panel.hidden) { focusIn(); }
   };
 
   const chat = new ChatPanel({ state, send, isMuted, isHost });
@@ -172,7 +171,7 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
         body: 'They leave the room now and can’t rejoin it, under this name or another, from this device.',
         ok: 'Remove',
         run: () => {
-          if (sendHost({ type: 'kick_player', name })) status(`Removed ${name} from the room.`);
+          if (sendHost({ type: 'kick_player', name })) { status(`Removed ${name} from the room.`); }
         },
       }),
   });
@@ -203,7 +202,7 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
     paneBox.append(pane);
   }
   tablist.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') { return; }
     const shown = TABS.filter((t) => !tabBtns[t.id].hidden);
     const i = shown.findIndex((t) => t.id === tab);
     const next = shown[(i + (e.key === 'ArrowRight' ? 1 : shown.length - 1)) % shown.length]!;
@@ -246,18 +245,18 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
   const chatVisible = () => isOpen && tab === 'chat';
 
   const focusIn = () => {
-    if (tab === 'chat' && !chat.input.disabled) chat.input.focus();
-    else tabBtns[tab].focus();
+    if (tab === 'chat' && !chat.input.disabled) { chat.input.focus(); }
+    else { tabBtns[tab].focus(); }
   };
 
   function open(t: Tab = tab): void {
-    if (t === 'holders' && tabBtns.holders.hidden) t = 'people';
+    if (t === 'holders' && tabBtns.holders.hidden) { t = 'people'; }
     if (!isOpen) {
       const a = document.activeElement;
       opener = a instanceof HTMLElement && !panel.contains(a) ? a : null;
     }
     tab = t;
-    if (t !== 'chat') lastMenuTab = t;
+    if (t !== 'chat') { lastMenuTab = t; }
     for (const x of TABS) {
       tabBtns[x.id].setAttribute('aria-selected', String(x.id === t));
       tabBtns[x.id].classList.toggle('is-on', x.id === t);
@@ -266,8 +265,8 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
     const side = isSide();
     panel.classList.toggle('po-panel--side', side);
     panel.classList.toggle('po-panel--sheet', !side);
-    if (side) panel.removeAttribute('aria-modal');
-    else panel.setAttribute('aria-modal', 'true');
+    if (side) { panel.removeAttribute('aria-modal'); }
+    else { panel.setAttribute('aria-modal', 'true'); }
     panel.hidden = false;
     board.el.classList.add('has-panel');
     isOpen = true;
@@ -283,7 +282,7 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
   }
 
   function close(): void {
-    if (!isOpen) return;
+    if (!isOpen) { return; }
     hideConfirm();
     isOpen = false;
     panel.hidden = true;
@@ -292,24 +291,24 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
     menuBtn.setAttribute('aria-expanded', 'false');
     const o = opener;
     opener = null;
-    if (o && o.isConnected) o.focus();
+    if (o && o.isConnected) { o.focus(); }
   }
 
   panel.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      if (pending) hideConfirm();
-      else close();
+      if (pending) { hideConfirm(); }
+      else { close(); }
       return;
     }
-    if (e.key !== 'Tab' || isSide()) return;
+    if (e.key !== 'Tab' || isSide()) { return; }
     // Sheet: keep focus inside.
     const list = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
       (el) => !el.hidden && !(el as HTMLButtonElement).disabled && !el.closest('[hidden]'),
     );
-    if (list.length === 0) return;
-    const first = list[0]!;
+    if (list.length === 0) { return; }
+    const [first] = list;
     const last = list[list.length - 1]!;
     const a = document.activeElement;
     if (e.shiftKey && (a === first || !panel.contains(a))) {
@@ -322,9 +321,9 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
   });
 
   // ---- on-screen keyboard: keep the sheet (and the chat input) above it ----
-  const vv = deps.visualViewport !== undefined ? deps.visualViewport : typeof window !== 'undefined' ? window.visualViewport : null;
+  const vv = deps.visualViewport !== undefined ? deps.visualViewport : browserViewport();
   const syncViewport = () => {
-    if (!vv) return;
+    if (!vv) { return; }
     const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
     panel.style.setProperty('--po-kb', `${kb}px`);
     panel.style.setProperty('--po-vvh', `${Math.round(vv.height)}px`);
@@ -332,7 +331,7 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
   if (vv) {
     const onVv = () => {
       syncViewport();
-      if (isOpen && document.activeElement === chat.input) chat.input.scrollIntoView?.({ block: 'nearest' });
+      if (isOpen && document.activeElement === chat.input) { chat.input.scrollIntoView?.({ block: 'nearest' }); }
     };
     vv.addEventListener('resize', onVv);
     vv.addEventListener('scroll', onVv);
@@ -348,8 +347,8 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
   const renderAll = () => {
     const host = isHost();
     tabBtns.holders.hidden = state.spectator;
-    if (state.spectator && tab === 'holders' && isOpen) open('people');
-    if (pending && !host) hideConfirm(); // only the host's actions confirm
+    if (state.spectator && tab === 'holders' && isOpen) { open('people'); }
+    if (pending && !host) { hideConfirm(); } // only the host's actions confirm
     chat.render();
     people.render();
     holders.render();
@@ -357,19 +356,22 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
     shownHost = host;
     shownHostName = hostName();
   };
+  const updateHostBadge = () => {
+    // Only the host badge can change (a cursor names the host's client).
+    if (hostName() !== shownHostName) {
+      shownHostName = hostName();
+      people.render();
+    }
+  };
   renderAll();
   cleanups.push(
     state.onChange((m: ServerMessage | null) => {
-      if (!m) return;
+      if (!m) { return; }
       switch (m.type) {
         case 'cursor':
         case 'cursor_hidden':
         case 'ping':
-          // Only the host badge can change (a cursor names the host's client).
-          if (hostName() !== shownHostName) {
-            shownHostName = hostName();
-            people.render();
-          }
+          updateHostBadge();
           return;
         case 'chat':
           if (!chatVisible() && m.client_id !== state.clientId && !isMuted(m.name)) {
@@ -386,11 +388,11 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
           renderAll();
           return;
         case 'pieces_changed':
-          if (m.stats || m.holders) renderAll();
+          if (m.stats || m.holders) { renderAll(); }
           return;
         default:
           renderAll();
-          if (shownHost !== isHost()) renderAll();
+          if (shownHost !== isHost()) { renderAll(); }
       }
     }),
   );
@@ -402,8 +404,8 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
       return isOpen;
     },
     destroy() {
-      for (const c of cleanups.splice(0)) c();
-      if (statusTimer !== null) timers.clear(statusTimer);
+      for (const c of cleanups.splice(0)) { c(); }
+      if (statusTimer !== null) { timers.clear(statusTimer); }
       people.destroy();
       board.el.classList.remove('has-panel');
       panel.remove();
@@ -411,4 +413,11 @@ export function mountToolbar(board: Board, deps: ToolbarDeps): ToolbarHandle {
       menuBtn.remove();
     },
   };
+}
+
+function browserClipboard(): Clipboard | null {
+  return typeof navigator !== 'undefined' ? navigator.clipboard ?? null : null;
+}
+function browserViewport(): VisualViewport | null {
+  return typeof window !== 'undefined' ? window.visualViewport : null;
 }

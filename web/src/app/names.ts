@@ -66,11 +66,9 @@ function read(s: Storage | null, k: string): string | null {
 
 function write(s: Storage | null, k: string, v: string | null): void {
   try {
-    if (v === null) s?.removeItem(k);
-    else s?.setItem(k, v);
-  } catch {
-    // full or blocked: the value just is not remembered
-  }
+    if (v === null) { s?.removeItem(k); }
+    else { s?.setItem(k, v); }
+  } catch { /* @preserve full or blocked: the value just is not remembered */ }
 }
 
 /** Core's `clean_name`, through the wasm (JS and Rust trim different whitespace). */
@@ -96,13 +94,13 @@ function randomHex128(): string {
 /** This browser's player key: created once, then the same on every visit. */
 export function playerKey(s: AppStorage): string {
   const stored = read(s.local, KEY_PLAYER);
-  if (stored && PLAYER_KEY_RE.test(stored)) return stored;
+  if (stored && PLAYER_KEY_RE.test(stored)) { return stored; }
   const slot = s.local ?? NO_STORAGE;
   const kept = unsaved.get(slot);
-  if (kept) return kept;
+  if (kept) { return kept; }
   const key = randomHex128();
   write(s.local, KEY_PLAYER, key);
-  if (read(s.local, KEY_PLAYER) !== key) unsaved.set(slot, key);
+  if (read(s.local, KEY_PLAYER) !== key) { unsaved.set(slot, key); }
   return key;
 }
 
@@ -117,7 +115,7 @@ export function saveName(s: AppStorage, name: string): void {
 
 export function loadResume(s: AppStorage, code: string): ResumeEntry | null {
   const raw = read(s.session, KEY_RESUME + code);
-  if (!raw) return null;
+  if (!raw) { return null; }
   try {
     const v = JSON.parse(raw) as Partial<ResumeEntry> | null;
     if (
@@ -130,9 +128,7 @@ export function loadResume(s: AppStorage, code: string): ResumeEntry | null {
     ) {
       return { token: v.token, name: cleanName(v.name), spectator: v.spectator };
     }
-  } catch {
-    // unreadable: forget it below
-  }
+  } catch { /* @preserve unreadable: forget it below */ }
   write(s.session, KEY_RESUME + code, null);
   return null;
 }

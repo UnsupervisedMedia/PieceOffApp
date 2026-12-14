@@ -34,7 +34,7 @@ export const DEFAULT_CONFIG: Readonly<WebConfig> = Object.freeze({
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 function cleanApi(v: unknown): string | null {
-  if (typeof v !== 'string' || v.length > 200) return null;
+  if (typeof v !== 'string' || v.length > 200) { return null; }
   let u: URL;
   try {
     u = new URL(v);
@@ -42,12 +42,12 @@ function cleanApi(v: unknown): string | null {
     return null;
   }
   const ok = u.protocol === 'https:' || (u.protocol === 'http:' && LOCAL_HOSTS.has(u.hostname));
-  if (!ok || u.username || u.password || u.search || u.hash) return null;
+  if (!ok || u.username || u.password || u.search || u.hash) { return null; }
   return u.origin + u.pathname.replace(/\/+$/, '');
 }
 
 function cleanSite(v: unknown): string | null {
-  if (typeof v !== 'string' || v.length > 200) return null;
+  if (typeof v !== 'string' || v.length > 200) { return null; }
   let u: URL;
   try {
     u = new URL(v);
@@ -55,7 +55,7 @@ function cleanSite(v: unknown): string | null {
     return null;
   }
   const ok = u.protocol === 'https:' || (u.protocol === 'http:' && LOCAL_HOSTS.has(u.hostname));
-  if (!ok || u.username || u.password || u.search || u.hash || (u.pathname !== '/' && u.pathname !== '')) return null;
+  if (!ok || u.username || u.password || u.search || u.hash || (u.pathname !== '/' && u.pathname !== '')) { return null; }
   return u.origin;
 }
 
@@ -64,10 +64,10 @@ function cleanKey(v: unknown): string | null {
 }
 
 function cleanBase(v: unknown): string | null {
-  if (typeof v !== 'string' || v === '' || v.length > 200 || /[\s"'<>\\]/.test(v)) return null;
+  if (typeof v !== 'string' || v === '' || v.length > 200 || /[\s"'<>\\]/.test(v)) { return null; }
   // A path on this site or an https origin; never javascript: and friends.
-  if (!v.startsWith('/') && !v.startsWith('https://')) return null;
-  if (v.startsWith('//')) return null;
+  if (!v.startsWith('/') && !v.startsWith('https://')) { return null; }
+  if (v.startsWith('//')) { return null; }
   return v.endsWith('/') ? v : `${v}/`;
 }
 

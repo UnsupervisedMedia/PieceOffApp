@@ -50,7 +50,7 @@ export class SolveClock {
   constructor(
     private readonly src: ClockSource,
     private readonly timers: ClockTimers,
-  ) {}
+  ) { }
 
   get reading(): ClockReading {
     return this.last;
@@ -62,19 +62,19 @@ export class SolveClock {
     cb(this.last);
     return () => {
       const i = this.cbs.indexOf(cb);
-      if (i >= 0) this.cbs.splice(i, 1);
+      if (i >= 0) { this.cbs.splice(i, 1); }
     };
   }
 
   /** Re-read the stats (after a welcome, snapshot or a `pieces_changed` with stats). */
   restart(): void {
-    if (this.timer !== null) this.timers.clear(this.timer);
+    if (this.timer !== null) { this.timers.clear(this.timer); }
     this.timer = null;
     this.tick();
   }
 
   dispose(): void {
-    if (this.timer !== null) this.timers.clear(this.timer);
+    if (this.timer !== null) { this.timers.clear(this.timer); }
     this.timer = null;
     this.cbs.length = 0;
   }
@@ -82,12 +82,12 @@ export class SolveClock {
   private tick = () => {
     this.timer = null;
     const s = this.src.snapshot();
-    if (!s) return;
+    if (!s) { return; }
     const ms = solveElapsedMs(s.stats, this.src.serverNow());
     const running = s.stats.running_since_ms !== null;
     this.last = { text: formatClock(ms), ms, running, finished: s.stats.finished, started: s.stats.started };
-    for (const cb of [...this.cbs]) cb(this.last);
+    for (const cb of [...this.cbs]) { cb(this.last); }
     // Wake at the next whole second of the clock.
-    if (running) this.timer = this.timers.set(this.tick, 1000 - (ms % 1000) || 1000);
+    if (running) { this.timer = this.timers.set(this.tick, 1000 - (ms % 1000) || 1000); }
   };
 }

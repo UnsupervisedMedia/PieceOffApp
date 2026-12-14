@@ -119,17 +119,23 @@ export const DOUBLE_TAP_MS = 300;
 /** Max distance between the two taps of a double-tap. */
 export const DOUBLE_TAP_PX = 24;
 
-const tolerance = (k: PointerKind) => (k === 'touch' ? TOUCH_TOLERANCE_PX : k === 'pen' ? PEN_TOLERANCE_PX : MOUSE_TOLERANCE_PX);
-const slop = (k: PointerKind) => (k === 'touch' ? TOUCH_SLOP_PX : k === 'pen' ? PEN_SLOP_PX : MOUSE_SLOP_PX);
+const tolerance = (k: PointerKind) => ({ touch: TOUCH_TOLERANCE_PX, pen: PEN_TOLERANCE_PX, mouse: MOUSE_TOLERANCE_PX })[k];
+const slop = (k: PointerKind) => ({ touch: TOUCH_SLOP_PX, pen: PEN_SLOP_PX, mouse: MOUSE_SLOP_PX })[k];
 
 /** Zoom factor for one wheel event: exp(-px * gain), clamped to [0.5, 2].
  *  Gain 0.0015/px for a wheel (one 100 px notch ~ x1.16), 0.01/px for ctrl+wheel
  *  (trackpad pinch reports small deltas). Lines count 16 px, pages `pageSize`. */
 export function wheelFactor(deltaY: number, deltaMode: number, ctrl: boolean, pageSize = 800): number {
-  if (!Number.isFinite(deltaY) || deltaY === 0) return 1;
-  const px = deltaMode === 1 ? deltaY * 16 : deltaMode === 2 ? deltaY * pageSize : deltaY;
+  if (!Number.isFinite(deltaY) || deltaY === 0) { return 1; }
+  const px = wheelPixels(deltaY, deltaMode, pageSize);
   const f = Math.exp(-px * (ctrl ? 0.01 : 0.0015));
   return Math.min(2, Math.max(0.5, f));
+}
+
+/** Convert browser wheel units before applying zoom or rotation. */
+export function wheelPixels(delta: number, mode: number, pageSize: number): number {
+  if (mode === 1) { return delta * 16; }
+  return mode === 2 ? delta * pageSize : delta;
 }
 
 type Kind = 'drag' | 'pan' | 'rubber';
@@ -215,8 +221,8 @@ export class GestureMachine {
     this.ignored.clear();
     this.lastTap = null;
     this.space = false;
-    if (p?.live && p.kind === 'drag') this.sink.dragCancel();
-    else if (p?.live && p.kind === 'rubber') this.sink.rubberBand(null);
+    if (p?.live && p.kind === 'drag') { this.sink.dragCancel(); }
+    else if (p?.live && p.kind === 'rubber') { this.sink.rubberBand(null); }
   }
 
   /** `reset()`, then ignore all further input. */
@@ -232,15 +238,15 @@ export class GestureMachine {
 
   wheel(w: WheelSample): void {
     const f = wheelFactor(w.deltaY, w.deltaMode, w.ctrl, w.pageSize);
-    if (f !== 1) this.sink.wheelZoom(w.x, w.y, f);
+    if (f !== 1) { this.sink.wheelZoom(w.x, w.y, f); }
   }
 
   pointerDown(s: PointerSample): void {
-    if (this.destroyed) return;
+    if (this.destroyed) { return; }
     const id = s.pointerId;
     // A down for a pointer we still track means its up/cancel was lost.
     this.ignored.delete(id);
-    if (this.primary?.id === id || this.pinchState?.pos.has(id)) this.reset();
+    if (this.primary?.id === id || this.pinchState?.pos.has(id)) { this.reset(); }
     if (!this.primary && !this.pinchState) {
       this.begin(s);
       return;
@@ -252,7 +258,7 @@ export class GestureMachine {
     }
     // Second finger: whatever the first was doing becomes a pinch.
     this.clearLongPress();
-    if (p.live && p.kind === 'drag') this.sink.dragCancel();
+    if (p.live && p.kind === 'drag') { this.sink.dragCancel(); }
     this.primary = null;
     this.lastTap = null;
     // Seed from where the first finger is now (it may have moved inside the slop).
@@ -272,32 +278,23 @@ export class GestureMachine {
   }
 
   pointerMove(s: PointerSample): void {
-    if (this.destroyed) return;
+    if (this.destroyed) { return; }
     const id = s.pointerId;
     const pin = this.pinchState;
     if (pin?.pos.has(id)) {
-      pin.pos.set(id, [s.x, s.y]);
-      const [a, b] = pin.ids.map((k) => pin.pos.get(k)!);
-      const cx = (a[0] + b[0]) / 2;
-      const cy = (a[1] + b[1]) / 2;
-      const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (cx !== pin.cx || cy !== pin.cy) this.sink.pan(cx - pin.cx, cy - pin.cy);
-      if (pin.dist > 0 && dist > 0 && dist !== pin.dist) this.sink.pinch(cx, cy, dist / pin.dist);
-      pin.cx = cx;
-      pin.cy = cy;
-      if (dist > 0) pin.dist = dist;
+      this.movePinch(pin, s);
       return;
     }
     const p = this.primary;
-    if (!p || p.id !== id) return;
+    if (!p || p.id !== id) { return; }
     p.curX = s.x;
     p.curY = s.y;
     if (!p.live) {
-      if (Math.hypot(s.x - p.startX, s.y - p.startY) <= slop(p.type)) return;
+      if (Math.hypot(s.x - p.startX, s.y - p.startY) <= slop(p.type)) { return; }
       this.clearLongPress();
       p.live = true;
       p.tappable = false;
-      if (p.kind === 'drag') this.sink.dragStart(p.target!, p.anchor[0], p.anchor[1]);
+      if (p.kind === 'drag') { this.sink.dragStart(p.target!, p.anchor[0], p.anchor[1]); }
     }
     if (p.kind === 'drag') {
       const [tx, ty] = this.sink.toTable(s.x, s.y);
@@ -312,6 +309,19 @@ export class GestureMachine {
     }
     p.lastX = s.x;
     p.lastY = s.y;
+  }
+
+  private movePinch(pin: NonNullable<GestureMachine['pinchState']>, s: PointerSample): void {
+    pin.pos.set(s.pointerId, [s.x, s.y]);
+    const [a, b] = pin.ids.map((k) => pin.pos.get(k)!);
+    const cx = (a[0] + b[0]) / 2;
+    const cy = (a[1] + b[1]) / 2;
+    const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (cx !== pin.cx || cy !== pin.cy) { this.sink.pan(cx - pin.cx, cy - pin.cy); }
+    if (pin.dist > 0 && dist > 0 && dist !== pin.dist) { this.sink.pinch(cx, cy, dist / pin.dist); }
+    pin.cx = cx;
+    pin.cy = cy;
+    if (dist > 0) { pin.dist = dist; }
   }
 
   pointerUp(s: PointerSample): void {
@@ -333,21 +343,25 @@ export class GestureMachine {
       kind = 'pan';
     } else {
       target = this.sink.hit(s.x, s.y, tolerance(type));
-      if (target !== null) kind = 'drag';
-      else if (touchSelect) kind = 'rubber';
-      else if (type !== 'mouse' || (s.shift && !modifier)) kind = 'pan';
-      else kind = 'rubber';
+      if (target !== null) { kind = 'drag'; }
+      else if (touchSelect) { kind = 'rubber'; }
+      else if (type !== 'mouse' || (s.shift && !modifier)) { kind = 'pan'; }
+      else { kind = 'rubber'; }
     }
     this.primary = {
       id: s.pointerId, type, startX: s.x, startY: s.y, lastX: s.x, lastY: s.y, curX: s.x, curY: s.y, startTime: s.time,
       kind, live: false, target, modifier, additive: modifier || touchSelect, tappable: left && !this.space,
       anchor: this.sink.toTable(s.x, s.y), rect: null,
     };
+    this.armLongPress(target, type);
+  }
+
+  private armLongPress(target: number | null, type: PointerKind): void {
     if (target !== null && type !== 'mouse') {
-      const p = this.primary;
+      const p = this.primary!;
       this.longPress = this.timers.set(() => {
         this.longPress = null;
-        if (this.primary !== p || p.live) return;
+        if (this.primary !== p || p.live) { return; }
         p.tappable = false;
         this.lastTap = null;
         this.sink.toggleSelect(p.target!);
@@ -356,9 +370,9 @@ export class GestureMachine {
   }
 
   private end(s: PointerSample, cancelled: boolean): void {
-    if (this.destroyed) return;
+    if (this.destroyed) { return; }
     const id = s.pointerId;
-    if (this.ignored.delete(id)) return;
+    if (this.ignored.delete(id)) { return; }
     const pin = this.pinchState;
     if (pin?.pos.has(id)) {
       // Pinch over: the other finger pans from where it is. Not a new press.
@@ -372,29 +386,34 @@ export class GestureMachine {
       return;
     }
     const p = this.primary;
-    if (!p || p.id !== id) return;
+    if (!p || p.id !== id) { return; }
     this.clearLongPress();
     this.primary = null;
     if (cancelled) {
       this.lastTap = null;
-      if (p.live && p.kind === 'drag') this.sink.dragCancel();
-      else if (p.live && p.kind === 'rubber') this.sink.rubberBand(null);
+      if (p.live && p.kind === 'drag') { this.sink.dragCancel(); }
+      else if (p.live && p.kind === 'rubber') { this.sink.rubberBand(null); }
       return;
     }
-    if (p.live) {
-      if (p.kind === 'drag') this.sink.dragEnd();
-      else if (p.kind === 'rubber') {
-        this.sink.rubberBand(null);
-        if (p.rect) this.sink.selectRect(p.rect, p.additive);
-      }
-      this.lastTap = null;
-      return;
+    if (p.live) { this.finishLive(p); return; }
+    this.finishTap(p, s);
+  }
+
+  private finishLive(p: NonNullable<GestureMachine['primary']>): void {
+    if (p.kind === 'drag') { this.sink.dragEnd(); }
+    else if (p.kind === 'rubber') {
+      this.sink.rubberBand(null);
+      if (p.rect) { this.sink.selectRect(p.rect, p.additive); }
     }
-    if (!p.tappable) return;
+    this.lastTap = null;
+  }
+
+  private finishTap(p: NonNullable<GestureMachine['primary']>, s: PointerSample): void {
+    if (!p.tappable) { return; }
     // A click/tap.
     if (p.target !== null) {
       this.lastTap = null;
-      if ((p.modifier && p.type !== 'touch') || (this.selectMode && p.type !== 'mouse')) this.sink.toggleSelect(p.target);
+      if ((p.modifier && p.type !== 'touch') || (this.selectMode && p.type !== 'mouse')) { this.sink.toggleSelect(p.target); }
       return;
     }
     if (p.modifier || s.time - p.startTime >= this.longPressMs) {
@@ -412,7 +431,7 @@ export class GestureMachine {
   }
 
   private clearLongPress(): void {
-    if (this.longPress !== null) this.timers.clear(this.longPress);
+    if (this.longPress !== null) { this.timers.clear(this.longPress); }
     this.longPress = null;
   }
 }

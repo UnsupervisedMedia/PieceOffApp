@@ -45,10 +45,10 @@ const MIN_OUTLINE_PX = 7;
 
 /** UV rect that makes media of the given size cover the board (centre crop, no stretch). */
 export function coverUv(boardW: number, boardH: number, mediaW: number, mediaH: number): [number, number, number, number] {
-  if (boardW <= 0 || boardH <= 0 || mediaW <= 0 || mediaH <= 0) return [0, 0, 1, 1];
+  if (boardW <= 0 || boardH <= 0 || mediaW <= 0 || mediaH <= 0) { return [0, 0, 1, 1]; }
   const b = boardW / boardH;
   const m = mediaW / mediaH;
-  if (Math.abs(b - m) < 1e-4) return [0, 0, 1, 1];
+  if (Math.abs(b - m) < 1e-4) { return [0, 0, 1, 1]; }
   if (m > b) {
     const inset = (1 - b / m) / 2;
     return [inset, 0, 1 - inset, 1];
@@ -118,7 +118,7 @@ export class BoardRenderer {
   private readonly caf: (handle: number) => void;
   private readonly transparent: boolean;
   private readonly getContext: NonNullable<RendererOptions['getContext']>;
-  private unwatchDpr: () => void = () => {};
+  private unwatchDpr: () => void = () => { };
   private readonly videoEvents: [string, () => void][] = [];
   private videoDirty = false;
   private posterDirty = false;
@@ -144,23 +144,23 @@ export class BoardRenderer {
     canvas.addEventListener('webglcontextlost', this.handleLost, false);
     canvas.addEventListener('webglcontextrestored', this.handleRestored, false);
     this.g = this.createGl();
-    if (!this.g) this.markLost(); // no WebGL2: the same path as a lost context
+    if (!this.g) { this.markLost(); } // no WebGL2: the same path as a lost context
     this.resize();
     if (typeof ResizeObserver !== 'undefined') {
       this.observer = new ResizeObserver(() => this.resize());
       this.observer.observe(canvas);
     }
     this.unwatchDpr = watchDpr(opts.matchMedia === undefined ? defaultMatchMedia() : opts.matchMedia, () => this.resize());
-    const poster = media.poster;
-    if (poster.complete && poster.naturalWidth > 0) this.posterDirty = true;
-    else poster.addEventListener('load', this.onPosterLoad);
+    const { poster } = media;
+    if (poster.complete && poster.naturalWidth > 0) { this.posterDirty = true; }
+    else { poster.addEventListener('load', this.onPosterLoad); }
     this.watchVideo();
   }
 
   /** The GL renderer string (unmasked when the browser allows it). */
   get glRenderer(): string {
     const gl = this.g?.gl;
-    if (!gl) return 'none';
+    if (!gl) { return 'none'; }
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   }
@@ -218,26 +218,26 @@ export class BoardRenderer {
       maxRank = Math.max(maxRank, this.ranks[i]);
     }
     this.nextRank = maxRank + 1;
-    if (this.nextRank >= this.rankSpan) this.compactRanks();
-    for (let i = 0; i < this.count; i++) this.writeDepth(i);
+    if (this.nextRank >= this.rankSpan) { this.compactRanks(); }
+    for (let i = 0; i < this.count; i++) { this.writeDepth(i); }
     // Backdrop: board rectangle at the very back.
     const b = this.count * 8;
     this.state[b + 3] = FLAG_BACKDROP;
     this.state[b + 4] = 0;
     this.allDirty = true;
-    if (this.g) this.uploadMesh(this.g);
+    if (this.g) { this.uploadMesh(this.g); }
     this.requestRender();
   }
 
   /** Move/rotate/flag one piece. Picking a piece up (HELD) raises it to the top. */
   setPiece(id: number, x: number, y: number, rotation: number, flags: number): void {
     const i = this.index.get(id);
-    if (i === undefined) return;
+    if (i === undefined) { return; }
     const wasHeld = (this.state[i * 8 + 3] & FLAG_HELD) !== 0;
     this.writeState(i, x, y, ((rotation % 4) + 4) % 4, flags);
-    const layer = flags & FLAG_HELD ? 2 : flags & FLAG_PLACED ? 0 : 1;
+    const layer = pieceLayer(flags);
     if (flags & FLAG_HELD && !wasHeld) {
-      if (this.nextRank >= this.rankSpan) this.compactRanks();
+      if (this.nextRank >= this.rankSpan) { this.compactRanks(); }
       this.ranks[i] = this.nextRank++;
     }
     this.layers[i] = layer;
@@ -253,7 +253,7 @@ export class BoardRenderer {
   }
 
   requestRender(): void {
-    if (this.rafPending || this.disposed) return;
+    if (this.rafPending || this.disposed) { return; }
     this.rafPending = true;
     this.frameHandle = this.raf(this.frame);
   }
@@ -262,7 +262,7 @@ export class BoardRenderer {
    *  Called at once with `true` if the context is already lost (or never existed). */
   onContextLost(cb: (lost: boolean) => void): void {
     this.lostCbs.push(cb);
-    if (this.lost) cb(true);
+    if (this.lost) { cb(true); }
   }
 
   /** Re-read the canvas size (CSS px) and DPR. */
@@ -272,38 +272,36 @@ export class BoardRenderer {
     this.dpr = Math.min(MAX_DPR, globalThis.devicePixelRatio || 1);
     const pw = Math.round(w * this.dpr);
     const ph = Math.round(h * this.dpr);
-    if (this.canvas.width !== pw) this.canvas.width = pw;
-    if (this.canvas.height !== ph) this.canvas.height = ph;
-    if (this.camera.viewW !== w || this.camera.viewH !== h) this.camera.resize(w, h);
+    if (this.canvas.width !== pw) { this.canvas.width = pw; }
+    if (this.canvas.height !== ph) { this.canvas.height = ph; }
+    if (this.camera.viewW !== w || this.camera.viewH !== h) { this.camera.resize(w, h); }
     this.requestRender();
   }
 
   /** Stop everything: frames, observers, listeners; GL objects are deleted. */
   dispose(): void {
-    if (this.disposed) return;
+    if (this.disposed) { return; }
     this.disposed = true;
-    if (this.rafPending) this.caf(this.frameHandle);
+    if (this.rafPending) { this.caf(this.frameHandle); }
     this.rafPending = false;
     this.observer?.disconnect();
     this.observer = null;
     this.unwatchDpr();
     this.stopVideoWatch();
-    for (const [type, fn] of this.videoEvents) this.media.video.removeEventListener(type, fn);
+    for (const [type, fn] of this.videoEvents) { this.media.video.removeEventListener(type, fn); }
     this.videoEvents.length = 0;
     this.media.poster.removeEventListener('load', this.onPosterLoad);
     this.canvas.removeEventListener('webglcontextlost', this.handleLost);
     this.canvas.removeEventListener('webglcontextrestored', this.handleRestored);
     const gl = this.g?.gl ?? null;
-    if (this.g) deleteGl(this.g);
+    if (this.g) { deleteGl(this.g); }
     this.g = null;
     // Give the context back now: browsers cap live WebGL contexts (~16) and
     // only reclaim a dropped one at garbage collection, so leave/rejoin would
     // pile them up. Listeners are already off, so this loss is not "handled".
     try {
       gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    } catch {
-      // the context is already gone
-    }
+    } catch { /* @preserve the context is already gone */ }
     this.lostCbs.length = 0;
     this.onFrame = null;
   }
@@ -327,7 +325,7 @@ export class BoardRenderer {
     const order = Array.from({ length: this.count }, (_, i) => i).sort((a, b) => this.ranks[a] - this.ranks[b]);
     order.forEach((i, r) => (this.ranks[i] = r));
     this.nextRank = this.count;
-    for (let i = 0; i < this.count; i++) this.writeDepth(i);
+    for (let i = 0; i < this.count; i++) { this.writeDepth(i); }
     this.allDirty = true;
   }
 
@@ -344,7 +342,7 @@ export class BoardRenderer {
     };
     // A seek or the first decoded frame while paused still changes the picture.
     const once = () => {
-      if (this.disposed || this.videoBroken) return;
+      if (this.disposed || this.videoBroken) { return; }
       this.videoDirty = true;
       this.requestRender();
     };
@@ -353,7 +351,7 @@ export class BoardRenderer {
     if (typeof v.requestVideoFrameCallback === 'function') {
       // rVFC only fires for presented frames, so a paused video costs nothing.
       const onFrame = () => {
-        if (this.disposed || this.videoBroken) return;
+        if (this.disposed || this.videoBroken) { return; }
         this.videoDirty = true;
         this.requestRender();
         this.rvfcHandle = v.requestVideoFrameCallback!(onFrame);
@@ -366,15 +364,15 @@ export class BoardRenderer {
     on('playing', () => this.startPoll());
     on('pause', () => this.stopPoll());
     on('ended', () => this.stopPoll());
-    if (!v.paused) this.startPoll();
+    if (!v.paused) { this.startPoll(); }
   }
 
   private startPoll(): void {
-    if (this.pollHandle || this.disposed || this.videoBroken) return;
+    if (this.pollHandle || this.disposed || this.videoBroken) { return; }
     const v = this.media.video;
     const poll = () => {
       this.pollHandle = 0;
-      if (this.disposed || this.videoBroken) return;
+      if (this.disposed || this.videoBroken) { return; }
       if (v.readyState >= 2 && v.currentTime !== this.lastVideoTime) {
         this.lastVideoTime = v.currentTime;
         this.videoDirty = true;
@@ -386,13 +384,13 @@ export class BoardRenderer {
   }
 
   private stopPoll(): void {
-    if (this.pollHandle) this.caf(this.pollHandle);
+    if (this.pollHandle) { this.caf(this.pollHandle); }
     this.pollHandle = 0;
   }
 
   private stopVideoWatch(): void {
     const v = this.media.video as VideoWithRvfc;
-    if (this.rvfcHandle && v.cancelVideoFrameCallback) v.cancelVideoFrameCallback(this.rvfcHandle);
+    if (this.rvfcHandle && v.cancelVideoFrameCallback) { v.cancelVideoFrameCallback(this.rvfcHandle); }
     this.rvfcHandle = 0;
     this.stopPoll();
   }
@@ -409,16 +407,16 @@ export class BoardRenderer {
 
   private readonly frame = (time: number): void => {
     this.rafPending = false;
-    const g = this.g;
-    if (!g || this.lost || this.disposed || !this.mesh || !this.snapshot) return;
+    const { g } = this;
+    if (!g || this.lost || this.disposed || !this.mesh || !this.snapshot) { return; }
     const t0 = performance.now();
-    const gl = g.gl;
+    const { gl } = g;
     const uploaded = this.uploadMedia(g);
     this.uploadState(g);
 
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    if (this.transparent) gl.clearColor(0, 0, 0, 0);
-    else gl.clearColor(0.16, 0.17, 0.2, 1);
+    if (this.transparent) { gl.clearColor(0, 0, 0, 0); }
+    else { gl.clearColor(0.16, 0.17, 0.2, 1); }
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(g.program);
@@ -467,7 +465,7 @@ export class BoardRenderer {
   };
 
   private uploadMedia(g: Gl): boolean {
-    const gl = g.gl;
+    const { gl } = g;
     const v = this.media.video;
     let source: TexImageSource | null = null;
     let w = 0;
@@ -487,7 +485,7 @@ export class BoardRenderer {
     }
     this.videoDirty = false;
     this.posterDirty = false;
-    if (!source) return false;
+    if (!source) { return false; }
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, g.media);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -514,12 +512,12 @@ export class BoardRenderer {
       }
       return false;
     }
-    if (isVideo) this.videoFrames++;
+    if (isVideo) { this.videoFrames++; }
     return isVideo;
   }
 
   private uploadState(g: Gl): void {
-    const gl = g.gl;
+    const { gl } = g;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, g.state);
     if (this.allDirty || this.dirty.size > 64) {
@@ -552,15 +550,15 @@ export class BoardRenderer {
     } catch {
       return null;
     }
-    if (!gl || gl.isContextLost()) return null;
+    if (!gl || gl.isContextLost()) { return null; }
     const shaders: WebGLShader[] = [];
     let program: WebGLProgram | null = null;
     try {
       program = link(gl, VERT, FRAG, shaders);
       return this.setupGl(gl, program, shaders);
     } catch {
-      for (const sh of shaders) gl.deleteShader(sh);
-      if (program) gl.deleteProgram(program);
+      for (const sh of shaders) { gl.deleteShader(sh); }
+      if (program) { gl.deleteProgram(program); }
       return null;
     }
   }
@@ -568,7 +566,7 @@ export class BoardRenderer {
   private setupGl(gl: WebGL2RenderingContext, program: WebGLProgram, shaders: WebGLShader[]): Gl {
     const u: Gl['u'] = {};
     for (const name of ['state', 'view', 'viewSize', 'cell', 'crop', 'pass', 'media', 'hasMedia']) {
-      u[name] = gl.getUniformLocation(program, 'u_' + name);
+      u[name] = gl.getUniformLocation(program, `u_${name}`);
     }
     gl.useProgram(program);
     gl.uniform1i(u.state, 0);
@@ -599,13 +597,13 @@ export class BoardRenderer {
       mediaH: 0,
       u,
     };
-    if (this.mesh) this.uploadMesh(g);
+    if (this.mesh) { this.uploadMesh(g); }
     return g;
   }
 
   /** Mesh + backdrop quad into the vertex buffers; allocates the state texture. */
   private uploadMesh(g: Gl): void {
-    const gl = g.gl;
+    const { gl } = g;
     const m = this.mesh!;
     const s = this.snapshot!;
     const n = m.pieceOfVertex.length;
@@ -655,69 +653,72 @@ export class BoardRenderer {
   private markLost(): void {
     this.lost = true;
     this.g = null;
-    if (this.media.poster.isConnected) this.media.poster.hidden = false;
-    for (const cb of this.lostCbs) cb(true);
+    if (this.media.poster.isConnected) { this.media.poster.hidden = false; }
+    for (const cb of this.lostCbs) { cb(true); }
   }
 
   private readonly handleLost = (e: Event): void => {
     // Without preventDefault the browser never fires `webglcontextrestored`.
     e.preventDefault();
-    if (this.disposed) return;
+    if (this.disposed) { return; }
     this.rafPending = false;
     this.markLost();
   };
 
   private readonly handleRestored = (): void => {
-    if (this.disposed) return;
+    if (this.disposed) { return; }
     this.g = this.createGl(); // never throws; null keeps us on the poster
-    if (!this.g) return;
+    if (!this.g) { return; }
     this.lost = false;
     // Media texture is empty again: poster now, next video frame when it comes.
     this.posterDirty = true;
     this.videoDirty = true;
-    if (this.media.poster.isConnected) this.media.poster.hidden = true;
-    for (const cb of this.lostCbs) cb(false);
+    if (this.media.poster.isConnected) { this.media.poster.hidden = true; }
+    for (const cb of this.lostCbs) { cb(false); }
     this.requestRender();
   };
 }
 
 function deleteGl(g: Gl): void {
-  const gl = g.gl;
+  const { gl } = g;
   try {
     gl.deleteProgram(g.program);
-    for (const sh of g.shaders) gl.deleteShader(sh);
+    for (const sh of g.shaders) { gl.deleteShader(sh); }
     gl.deleteVertexArray(g.vao);
-    for (const b of g.buffers) gl.deleteBuffer(b);
+    for (const b of g.buffers) { gl.deleteBuffer(b); }
     gl.deleteBuffer(g.fillEbo);
     gl.deleteBuffer(g.lineEbo);
     gl.deleteTexture(g.state);
     gl.deleteTexture(g.media);
-  } catch {
-    // a lost context ignores deletes anyway
-  }
+  } catch { /* @preserve a lost context ignores deletes anyway */ }
 }
 
 /** Compile and link; the shaders created are pushed to `made` (also on failure). */
 function link(gl: WebGL2RenderingContext, vs: string, fs: string, made: WebGLShader[]): WebGLProgram {
   const p = gl.createProgram();
-  if (!p) throw new Error('createProgram failed');
+  if (!p) { throw new Error('createProgram failed'); }
   for (const [type, src] of [
     [gl.VERTEX_SHADER, vs],
     [gl.FRAGMENT_SHADER, fs],
   ] as const) {
     const sh = gl.createShader(type);
-    if (!sh) throw new Error('createShader failed');
+    if (!sh) { throw new Error('createShader failed'); }
     made.push(sh);
     gl.shaderSource(sh, src);
     gl.compileShader(sh);
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-      throw new Error('shader: ' + gl.getShaderInfoLog(sh));
+      throw new Error(`shader: ${gl.getShaderInfoLog(sh)}`);
     }
     gl.attachShader(p, sh);
   }
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
-    throw new Error('link: ' + gl.getProgramInfoLog(p));
+    throw new Error(`link: ${gl.getProgramInfoLog(p)}`);
   }
   return p;
+}
+
+function pieceLayer(flags: number): number {
+  if (flags & FLAG_HELD) { return 2; }
+  return flags & FLAG_PLACED ? 0 : 1;
 }
