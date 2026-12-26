@@ -11,3 +11,4 @@ scripts
 packaging
 crates/loopjig-app
 crates/loopjig-core
+catalog/media

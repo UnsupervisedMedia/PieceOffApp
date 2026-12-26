@@ -25,11 +25,11 @@ export function freePort() {
 
 export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Where catalog fixture bytes live: the repo's committed fixtures, then the catalog producer's output. */
+/** Where catalog fixture bytes live: the repo's committed fixtures, then the gitignored catalog/media. */
 const REPO = path.resolve(WORKER_DIR, "..");
 export const CATALOG_FILE_DIRS = [
   path.join(REPO, "catalog", "fixtures"),
-  process.env.PIECEOFF_CATALOG_OUT || "/mnt/encrypted/projects/pieceoff-catalog/ship",
+  process.env.PIECEOFF_CATALOG_OUT || path.join(REPO, "catalog", "media"),
 ];
 
 /** The committed catalog entries whose bytes are on disk, smallest first, with their file paths. */
