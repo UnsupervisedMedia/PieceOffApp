@@ -8,7 +8,7 @@
 # content hash). Nothing here deploys the Worker or the site.
 #
 #   DIR     the catalog producer's output: catalog.json + <sha256>.mp4 + <sha256>.jpg
-#           (default /mnt/encrypted/projects/pieceoff-catalog/out)
+#           (default catalog/media in this repo, gitignored)
 #   NAME    the R2 bucket bound as MEDIA in worker/wrangler.jsonc (default pieceoff-media)
 #
 # Checks before anything is uploaded (dry run and --apply alike):
@@ -27,7 +27,7 @@
 # Worker whose core lists the new entries (docs/DEPLOYMENT.md "Curated catalog").
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-FROM=/mnt/encrypted/projects/pieceoff-catalog/out
+FROM="$ROOT/catalog/media"
 BUCKET=pieceoff-media
 APPLY=0
 while [ $# -gt 0 ]; do
